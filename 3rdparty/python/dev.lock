@@ -4,7 +4,7 @@
 //
 // --- BEGIN PANTS LOCKFILE METADATA: DO NOT EDIT OR REMOVE ---
 // {
-//   "version": 3,
+//   "version": 6,
 //   "valid_for_interpreter_constraints": [
 //     "CPython<3.13,>=3.12"
 //   ],
@@ -18,7 +18,12 @@
 //   "manylinux": "manylinux2014",
 //   "requirement_constraints": [],
 //   "only_binary": [],
-//   "no_binary": []
+//   "no_binary": [],
+//   "excludes": [],
+//   "overrides": [],
+//   "sources": [],
+//   "lock_style": "universal",
+//   "complete_platforms": []
 // }
 // --- END PANTS LOCKFILE METADATA ---
 
@@ -28,6 +33,7 @@
   "allow_wheels": true,
   "build_isolation": true,
   "constraints": [],
+  "elide_unused_requires_dist": false,
   "excluded": [],
   "locked_resolves": [
     {
@@ -585,6 +591,7 @@
           "version": "4.15.0"
         }
       ],
+      "marker": null,
       "platform_tag": null
     }
   ],
@@ -592,7 +599,7 @@
   "only_wheels": [],
   "overridden": [],
   "path_mappings": {},
-  "pex_version": "2.20.3",
+  "pex_version": "2.81.0",
   "pip_version": "24.2",
   "prefer_older_binary": false,
   "requirements": [
@@ -603,7 +610,7 @@
     "ruff>=0.6"
   ],
   "requires_python": [
-    "<3.13,>=3.12"
+    "CPython<3.13,>=3.12"
   ],
   "resolver_version": "pip-2020-resolver",
   "style": "universal",
