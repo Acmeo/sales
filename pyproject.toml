@@ -1,0 +1,26 @@
+[project]
+name = "sales"
+version = "0.1.0"
+description = "Sales attributive totality of the e-commerce reference implementation. Hosts the sales-api, payment-handler, outbox-relay, and shipping-dispatcher processes."
+requires-python = ">=3.12,<3.13"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "N"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["sqlmodel", "sqlmodel.*", "alembic", "alembic.*", "fakeredis", "fakeredis.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

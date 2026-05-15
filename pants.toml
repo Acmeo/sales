@@ -1,0 +1,33 @@
+[GLOBAL]
+pants_version = "2.24.0"
+
+backend_packages = [
+    "pants.backend.python",
+    "pants.backend.experimental.python.lint.ruff.check",
+    "pants.backend.experimental.python.lint.ruff.format",
+    "pants.backend.python.typecheck.mypy",
+]
+
+[source]
+root_patterns = ["/src", "/tests"]
+
+[python]
+interpreter_constraints = [">=3.12,<3.13"]
+enable_resolves = true
+
+[python.resolves]
+python-default = "3rdparty/python/default.lock"
+python-dev = "3rdparty/python/dev.lock"
+
+[python-infer]
+use_rust_parser = true
+
+[ruff]
+config = "pyproject.toml"
+
+[mypy]
+config = "pyproject.toml"
+install_from_resolve = "python-dev"
+
+[anonymous-telemetry]
+enabled = false
