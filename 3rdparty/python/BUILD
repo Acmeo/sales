@@ -1,7 +1,12 @@
 python_requirements(
-    name="default",
+    name="reqs",
     source="requirements.txt",
-    resolve="python-default",
+    resolve=parametrize("python-default", "python-dev"),
+    module_mapping={
+        "sqlmodel": ["sqlmodel", "sqlalchemy"],
+        "pydantic": ["pydantic", "pydantic_core"],
+        "psycopg": ["psycopg"],
+    },
 )
 
 python_requirements(

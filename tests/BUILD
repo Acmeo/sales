@@ -1,0 +1,10 @@
+python_tests(
+    name="tests",
+    resolve="python-dev",
+    dependencies=[
+        "src/sales:sales",
+        "3rdparty/python:dev#pytest",
+        "3rdparty/python:reqs#sqlmodel",
+        "3rdparty/python:reqs#pydantic",
+    ],
+)

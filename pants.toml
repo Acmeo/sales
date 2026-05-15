@@ -29,5 +29,8 @@ config = "pyproject.toml"
 config = "pyproject.toml"
 install_from_resolve = "python-dev"
 
+[tailor]
+ignore_paths = ["alembic/**"]
+
 [anonymous-telemetry]
 enabled = false
