@@ -27,6 +27,10 @@ class OrderStateError(Exception):
     """Raised when an Order is asked to transition from an invalid state."""
 
 
+class OrderInvariantError(Exception):
+    """Raised when Order or OrderItem construction violates an invariant."""
+
+
 class OrderItem(SQLModel, table=True):
     __tablename__ = "order_items"
 
@@ -41,13 +45,13 @@ class OrderItem(SQLModel, table=True):
         for field in ("product_id", "product_name"):
             value = data.get(field, "")
             if not (isinstance(value, str) and value.strip()):
-                raise ValueError(f"{field} must be non-empty")
+                raise OrderInvariantError(f"{field} must be non-empty")
         quantity = data.get("quantity")
         if quantity is not None and quantity <= 0:
-            raise ValueError("quantity must be strictly positive")
+            raise OrderInvariantError("quantity must be strictly positive")
         unit_price = data.get("unit_price")
         if unit_price is not None and unit_price <= 0:
-            raise ValueError("unit_price must be strictly positive")
+            raise OrderInvariantError("unit_price must be strictly positive")
         super().__init__(**data)
 
     @property
@@ -75,11 +79,11 @@ class Order(SQLModel, table=True):
     def __init__(self, **data: Any) -> None:
         customer_id = data.get("customer_id", "")
         if not (isinstance(customer_id, str) and customer_id.strip()):
-            raise ValueError("customer_id must be non-empty")
+            raise OrderInvariantError("customer_id must be non-empty")
         for field in ("subtotal", "tax", "total"):
             value = data.get(field)
             if value is not None and value < 0:
-                raise ValueError(f"{field} must be non-negative")
+                raise OrderInvariantError(f"{field} must be non-negative")
         super().__init__(**data)
 
     def confirm(self) -> None:
