@@ -2,7 +2,6 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-from pydantic import ValidationError
 
 from sales.order import Order, OrderItem, OrderStateError, OrderStatus
 
@@ -24,7 +23,7 @@ def test_order_is_pending_and_timestamped_on_creation() -> None:
 
 
 def test_order_rejects_empty_customer_id() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError):
         Order(
             customer_id="   ",
             subtotal=Decimal("10.00"),
@@ -34,7 +33,7 @@ def test_order_rejects_empty_customer_id() -> None:
 
 
 def test_order_rejects_negative_subtotal() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError):
         Order(
             customer_id="cust-1",
             subtotal=Decimal("-0.01"),
@@ -44,7 +43,7 @@ def test_order_rejects_negative_subtotal() -> None:
 
 
 def test_order_rejects_negative_tax() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError):
         Order(
             customer_id="cust-1",
             subtotal=Decimal("10.00"),
@@ -54,7 +53,7 @@ def test_order_rejects_negative_tax() -> None:
 
 
 def test_order_rejects_negative_total() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError):
         Order(
             customer_id="cust-1",
             subtotal=Decimal("10.00"),
@@ -64,7 +63,7 @@ def test_order_rejects_negative_total() -> None:
 
 
 def test_order_item_rejects_zero_quantity() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError):
         OrderItem(
             order_id=1,
             product_id="sku-1",
@@ -75,7 +74,7 @@ def test_order_item_rejects_zero_quantity() -> None:
 
 
 def test_order_item_rejects_negative_quantity() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError):
         OrderItem(
             order_id=1,
             product_id="sku-1",
@@ -86,7 +85,7 @@ def test_order_item_rejects_negative_quantity() -> None:
 
 
 def test_order_item_rejects_zero_unit_price() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError):
         OrderItem(
             order_id=1,
             product_id="sku-1",
@@ -97,7 +96,7 @@ def test_order_item_rejects_zero_unit_price() -> None:
 
 
 def test_order_item_rejects_negative_unit_price() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError):
         OrderItem(
             order_id=1,
             product_id="sku-1",
@@ -108,7 +107,7 @@ def test_order_item_rejects_negative_unit_price() -> None:
 
 
 def test_order_item_rejects_empty_product_id() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError):
         OrderItem(
             order_id=1,
             product_id="   ",
@@ -119,7 +118,7 @@ def test_order_item_rejects_empty_product_id() -> None:
 
 
 def test_order_item_rejects_empty_product_name() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValueError):
         OrderItem(
             order_id=1,
             product_id="sku-1",
