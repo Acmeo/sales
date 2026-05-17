@@ -1,0 +1,70 @@
+from decimal import Decimal
+
+from sqlmodel import Session
+
+from sales.order import Order, save_order
+from sales.payment_record import (
+    PaymentRecord,
+    PaymentStatus,
+    load_payment_by_id,
+    load_payment_for_order,
+    save_payment,
+)
+
+
+def _make_order(customer_id: str = "cust-1") -> Order:
+    return Order(
+        customer_id=customer_id,
+        subtotal=Decimal("10.00"),
+        tax=Decimal("0.00"),
+        total=Decimal("10.00"),
+    )
+
+
+def test_save_and_load_payment_roundtrip(session: Session) -> None:
+    order = _make_order()
+    save_order(session, order)
+    session.commit()
+    assert order.id is not None
+
+    payment = PaymentRecord(order_id=order.id, amount=Decimal("10.00"), currency="USD")
+    save_payment(session, payment)
+    session.commit()
+    assert payment.id is not None
+    payment_id = payment.id
+
+    session.expire_all()
+    loaded = load_payment_by_id(session, payment_id)
+    assert loaded is not None
+    assert loaded.amount == Decimal("10.00")
+    assert loaded.currency == "USD"
+    assert loaded.status == PaymentStatus.PENDING
+
+
+def test_load_payment_by_id_returns_none_when_absent(session: Session) -> None:
+    assert load_payment_by_id(session, 99999) is None
+
+
+def test_load_payment_for_order_returns_none_when_absent(session: Session) -> None:
+    order = _make_order()
+    save_order(session, order)
+    session.commit()
+    assert order.id is not None
+
+    assert load_payment_for_order(session, order.id) is None
+
+
+def test_load_payment_for_order_returns_payment_when_present(session: Session) -> None:
+    order = _make_order()
+    save_order(session, order)
+    session.commit()
+    assert order.id is not None
+
+    payment = PaymentRecord(order_id=order.id, amount=Decimal("25.00"), currency="EUR")
+    save_payment(session, payment)
+    session.commit()
+
+    found = load_payment_for_order(session, order.id)
+    assert found is not None
+    assert found.amount == Decimal("25.00")
+    assert found.currency == "EUR"

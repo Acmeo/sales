@@ -8,3 +8,13 @@ python_tests(
         "3rdparty/python:reqs#pydantic",
     ],
 )
+
+python_test_utils(
+    name="test_utils",
+    resolve="python-dev",
+    dependencies=[
+        "src/sales:sales",
+        "3rdparty/python:dev#pytest",
+        "3rdparty/python:reqs#sqlmodel",
+    ],
+)

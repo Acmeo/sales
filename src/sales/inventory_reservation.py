@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field, Session, SQLModel, select
 
 
 class ReservationStatus(str, Enum):
@@ -83,3 +83,18 @@ class InventoryReservation(SQLModel, table=True):
             )
         self.status = ReservationStatus.EXPIRED
         self.expired_at = datetime.now(UTC)
+
+
+def save_reservation(session: Session, reservation: InventoryReservation) -> None:
+    """Persist a new or modified reservation. Caller is responsible for commit."""
+    session.add(reservation)
+    session.flush()
+
+
+def load_reservation_by_id(session: Session, reservation_id: int) -> InventoryReservation | None:
+    return session.get(InventoryReservation, reservation_id)
+
+
+def load_reservations_for_order(session: Session, order_id: int) -> list[InventoryReservation]:
+    stmt = select(InventoryReservation).where(InventoryReservation.order_id == order_id)
+    return list(session.exec(stmt))

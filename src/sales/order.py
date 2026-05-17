@@ -14,7 +14,8 @@ from decimal import Decimal
 from enum import Enum
 from typing import Any
 
-from sqlmodel import Field, Relationship, SQLModel
+from sqlalchemy.orm import selectinload
+from sqlmodel import Field, Relationship, Session, SQLModel, select
 
 
 class OrderStatus(str, Enum):
@@ -97,3 +98,18 @@ class Order(SQLModel, table=True):
             raise OrderStateError("Order is already cancelled")
         self.status = OrderStatus.CANCELLED
         self.cancelled_at = datetime.now(UTC)
+
+
+def save_order(session: Session, order: Order) -> None:
+    """Persist a new or modified order. Caller is responsible for commit.
+
+    Cascade on the items relationship handles OrderItem rows.
+    """
+    session.add(order)
+    session.flush()
+
+
+def load_order_by_id(session: Session, order_id: int) -> Order | None:
+    """Load an order by id with items eagerly loaded. Returns None if absent."""
+    stmt = select(Order).where(Order.id == order_id).options(selectinload(Order.items))  # type: ignore[arg-type]
+    return session.exec(stmt).one_or_none()

@@ -16,7 +16,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Any
 
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field, Session, SQLModel, select
 
 
 class PaymentStatus(str, Enum):
@@ -81,3 +81,19 @@ class PaymentRecord(SQLModel, table=True):
             raise PaymentRecordStateError(f"Cannot refund payment in status {self.status.value}")
         self.status = PaymentStatus.REFUNDED
         self.refunded_at = datetime.now(UTC)
+
+
+def save_payment(session: Session, payment: PaymentRecord) -> None:
+    """Persist a new or modified payment record. Caller is responsible for commit."""
+    session.add(payment)
+    session.flush()
+
+
+def load_payment_by_id(session: Session, payment_id: int) -> PaymentRecord | None:
+    return session.get(PaymentRecord, payment_id)
+
+
+def load_payment_for_order(session: Session, order_id: int) -> PaymentRecord | None:
+    """At most one payment per order. Returns None if absent."""
+    stmt = select(PaymentRecord).where(PaymentRecord.order_id == order_id)
+    return session.exec(stmt).one_or_none()
