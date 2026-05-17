@@ -16,5 +16,6 @@ python_test_utils(
         "src/sales:sales",
         "3rdparty/python:dev#pytest",
         "3rdparty/python:reqs#sqlmodel",
+        "tests/data:data",
     ],
 )
