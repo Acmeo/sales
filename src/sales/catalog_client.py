@@ -4,7 +4,7 @@ Catalog is a separate totality serving prices and availability. Sales
 queries it read-only over HTTP. This module defines the contract:
 
   GET /v1/prices?product_id=<uuid>(&product_id=<uuid>)*
-    -> { "prices": [ { "product_id", "amount", "currency" }, ... ] }
+    -> { "prices": [ { "product_id", "product_name", "amount", "currency" }, ... ] }
 
   GET /v1/availability?product_id=<uuid>(&product_id=<uuid>)*
     -> { "availability": [ { "product_id", "available" }, ... ] }
@@ -37,6 +37,7 @@ class ProductPrice(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     product_id: UUID
+    product_name: str
     amount: Decimal
     currency: str
 

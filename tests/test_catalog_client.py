@@ -25,6 +25,7 @@ def test_fetch_prices_happy_path_single_product(http_client_settings: None) -> N
                     "prices": [
                         {
                             "product_id": str(product_id),
+                            "product_name": "Widget",
                             "amount": "10.50",
                             "currency": "EUR",
                         }
@@ -33,7 +34,14 @@ def test_fetch_prices_happy_path_single_product(http_client_settings: None) -> N
             )
         )
         result = fetch_prices([product_id])
-    assert result == [ProductPrice(product_id=product_id, amount=Decimal("10.50"), currency="EUR")]
+    assert result == [
+        ProductPrice(
+            product_id=product_id,
+            product_name="Widget",
+            amount=Decimal("10.50"),
+            currency="EUR",
+        )
+    ]
 
 
 def test_fetch_prices_happy_path_multiple_products(http_client_settings: None) -> None:
@@ -46,11 +54,13 @@ def test_fetch_prices_happy_path_multiple_products(http_client_settings: None) -
                     "prices": [
                         {
                             "product_id": str(p1),
+                            "product_name": "Alpha",
                             "amount": "1.00",
                             "currency": "EUR",
                         },
                         {
                             "product_id": str(p2),
+                            "product_name": "Beta",
                             "amount": "2.34",
                             "currency": "EUR",
                         },
@@ -62,6 +72,7 @@ def test_fetch_prices_happy_path_multiple_products(http_client_settings: None) -
     assert route.called
     assert {p.product_id for p in result} == {p1, p2}
     assert {p.amount for p in result} == {Decimal("1.00"), Decimal("2.34")}
+    assert {p.product_name for p in result} == {"Alpha", "Beta"}
 
 
 def test_fetch_prices_empty_list_makes_no_request(http_client_settings: None) -> None:
