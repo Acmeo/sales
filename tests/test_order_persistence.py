@@ -1,4 +1,5 @@
 from decimal import Decimal
+from uuid import UUID, uuid4
 
 from sqlmodel import Session
 
@@ -31,12 +32,14 @@ def _make_item(product_id: str = "p1", quantity: int = 1) -> OrderItem:
 
 def test_save_order_assigns_id(session: Session) -> None:
     order = _make_order()
-    assert order.id is None
+    # UUID is generated in memory by default_factory at construction time.
+    assert isinstance(order.id, UUID)
+    constructed_id = order.id
 
     save_order(session, order)
     session.commit()
 
-    assert order.id is not None
+    assert order.id == constructed_id
 
 
 def test_save_order_cascades_items(session: Session) -> None:
@@ -73,7 +76,7 @@ def test_save_order_applies_changes_to_existing_row(session: Session) -> None:
 
 
 def test_load_order_by_id_returns_none_when_absent(session: Session) -> None:
-    assert load_order_by_id(session, 99999) is None
+    assert load_order_by_id(session, uuid4()) is None
 
 
 def test_load_order_by_id_eager_loads_items(session: Session) -> None:

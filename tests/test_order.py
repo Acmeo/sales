@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 
@@ -65,7 +66,7 @@ def test_order_rejects_negative_total() -> None:
 def test_order_item_rejects_zero_quantity() -> None:
     with pytest.raises(OrderInvariantError):
         OrderItem(
-            order_id=1,
+            order_id=uuid4(),
             product_id="sku-1",
             product_name="Widget",
             quantity=0,
@@ -76,7 +77,7 @@ def test_order_item_rejects_zero_quantity() -> None:
 def test_order_item_rejects_negative_quantity() -> None:
     with pytest.raises(OrderInvariantError):
         OrderItem(
-            order_id=1,
+            order_id=uuid4(),
             product_id="sku-1",
             product_name="Widget",
             quantity=-1,
@@ -87,7 +88,7 @@ def test_order_item_rejects_negative_quantity() -> None:
 def test_order_item_rejects_zero_unit_price() -> None:
     with pytest.raises(OrderInvariantError):
         OrderItem(
-            order_id=1,
+            order_id=uuid4(),
             product_id="sku-1",
             product_name="Widget",
             quantity=2,
@@ -98,7 +99,7 @@ def test_order_item_rejects_zero_unit_price() -> None:
 def test_order_item_rejects_negative_unit_price() -> None:
     with pytest.raises(OrderInvariantError):
         OrderItem(
-            order_id=1,
+            order_id=uuid4(),
             product_id="sku-1",
             product_name="Widget",
             quantity=2,
@@ -109,7 +110,7 @@ def test_order_item_rejects_negative_unit_price() -> None:
 def test_order_item_rejects_empty_product_id() -> None:
     with pytest.raises(OrderInvariantError):
         OrderItem(
-            order_id=1,
+            order_id=uuid4(),
             product_id="   ",
             product_name="Widget",
             quantity=2,
@@ -120,7 +121,7 @@ def test_order_item_rejects_empty_product_id() -> None:
 def test_order_item_rejects_empty_product_name() -> None:
     with pytest.raises(OrderInvariantError):
         OrderItem(
-            order_id=1,
+            order_id=uuid4(),
             product_id="sku-1",
             product_name="   ",
             quantity=2,
@@ -130,7 +131,7 @@ def test_order_item_rejects_empty_product_name() -> None:
 
 def test_order_item_line_total_single_unit() -> None:
     item = OrderItem(
-        order_id=1,
+        order_id=uuid4(),
         product_id="sku-1",
         product_name="Widget",
         quantity=1,
@@ -141,7 +142,7 @@ def test_order_item_line_total_single_unit() -> None:
 
 def test_order_item_line_total_multiple_units() -> None:
     item = OrderItem(
-        order_id=1,
+        order_id=uuid4(),
         product_id="sku-1",
         product_name="Widget",
         quantity=3,
@@ -152,7 +153,7 @@ def test_order_item_line_total_multiple_units() -> None:
 
 def test_order_item_line_total_fractional_price() -> None:
     item = OrderItem(
-        order_id=1,
+        order_id=uuid4(),
         product_id="sku-1",
         product_name="Widget",
         quantity=10,

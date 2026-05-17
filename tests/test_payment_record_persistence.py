@@ -1,4 +1,5 @@
 from decimal import Decimal
+from uuid import uuid4
 
 from sqlmodel import Session
 
@@ -42,7 +43,7 @@ def test_save_and_load_payment_roundtrip(session: Session) -> None:
 
 
 def test_load_payment_by_id_returns_none_when_absent(session: Session) -> None:
-    assert load_payment_by_id(session, 99999) is None
+    assert load_payment_by_id(session, uuid4()) is None
 
 
 def test_load_payment_for_order_returns_none_when_absent(session: Session) -> None:

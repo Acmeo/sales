@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from uuid import UUID, uuid4
 
 from sqlmodel import Session
 
@@ -21,7 +22,7 @@ def _make_order(customer_id: str = "cust-1") -> Order:
     )
 
 
-def _make_reservation(order_id: int, product_id: str = "p1") -> InventoryReservation:
+def _make_reservation(order_id: UUID, product_id: str = "p1") -> InventoryReservation:
     return InventoryReservation(
         order_id=order_id,
         product_id=product_id,
@@ -50,7 +51,7 @@ def test_save_and_load_reservation_roundtrip(session: Session) -> None:
 
 
 def test_load_reservation_by_id_returns_none_when_absent(session: Session) -> None:
-    assert load_reservation_by_id(session, 99999) is None
+    assert load_reservation_by_id(session, uuid4()) is None
 
 
 def test_load_reservations_for_order_filters_by_order(session: Session) -> None:

@@ -19,7 +19,7 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.create_table(
         "orders",
-        sa.Column("id", sa.Integer(), nullable=False),
+        sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("customer_id", sa.String(), nullable=False),
         sa.Column(
             "status",
@@ -42,8 +42,8 @@ def upgrade() -> None:
     )
     op.create_table(
         "order_items",
-        sa.Column("id", sa.Integer(), nullable=False),
-        sa.Column("order_id", sa.Integer(), nullable=False),
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("order_id", sa.Uuid(), nullable=False),
         sa.Column("product_id", sa.String(), nullable=False),
         sa.Column("product_name", sa.String(), nullable=False),
         sa.Column("quantity", sa.Integer(), nullable=False),

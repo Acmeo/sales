@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from enum import Enum
 from typing import Any
+from uuid import UUID, uuid4
 
 from sqlmodel import Field, Session, SQLModel, select
 
@@ -37,8 +38,8 @@ class PaymentRecordInvariantError(Exception):
 class PaymentRecord(SQLModel, table=True):
     __tablename__ = "payment_records"
 
-    id: int | None = Field(default=None, primary_key=True)
-    order_id: int = Field(foreign_key="orders.id", index=True)
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    order_id: UUID = Field(foreign_key="orders.id", index=True)
     amount: Decimal
     currency: str
     status: PaymentStatus = Field(default=PaymentStatus.PENDING)
@@ -89,11 +90,11 @@ def save_payment(session: Session, payment: PaymentRecord) -> None:
     session.flush()
 
 
-def load_payment_by_id(session: Session, payment_id: int) -> PaymentRecord | None:
+def load_payment_by_id(session: Session, payment_id: UUID) -> PaymentRecord | None:
     return session.get(PaymentRecord, payment_id)
 
 
-def load_payment_for_order(session: Session, order_id: int) -> PaymentRecord | None:
+def load_payment_for_order(session: Session, order_id: UUID) -> PaymentRecord | None:
     """At most one payment per order. Returns None if absent."""
     stmt = select(PaymentRecord).where(PaymentRecord.order_id == order_id)
     return session.exec(stmt).one_or_none()

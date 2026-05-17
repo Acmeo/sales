@@ -12,7 +12,8 @@ silently skipped).
 from datetime import UTC, datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Any
+from typing import Any, Optional
+from uuid import UUID, uuid4
 
 from sqlalchemy.orm import selectinload
 from sqlmodel import Field, Relationship, Session, SQLModel, select
@@ -35,12 +36,14 @@ class OrderInvariantError(Exception):
 class OrderItem(SQLModel, table=True):
     __tablename__ = "order_items"
 
-    id: int | None = Field(default=None, primary_key=True)
-    order_id: int = Field(foreign_key="orders.id", index=True)
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    order_id: UUID = Field(foreign_key="orders.id", index=True)
     product_id: str = Field(index=True)
     product_name: str
     quantity: int
     unit_price: Decimal
+
+    order: Optional["Order"] = Relationship(back_populates="items")
 
     def __init__(self, **data: Any) -> None:
         for field in ("product_id", "product_name"):
@@ -63,7 +66,7 @@ class OrderItem(SQLModel, table=True):
 class Order(SQLModel, table=True):
     __tablename__ = "orders"
 
-    id: int | None = Field(default=None, primary_key=True)
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
     customer_id: str = Field(index=True)
     status: OrderStatus = Field(default=OrderStatus.PENDING)
     subtotal: Decimal
@@ -74,6 +77,7 @@ class Order(SQLModel, table=True):
     cancelled_at: datetime | None = None
 
     items: list["OrderItem"] = Relationship(
+        back_populates="order",
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},
     )
 
@@ -109,7 +113,7 @@ def save_order(session: Session, order: Order) -> None:
     session.flush()
 
 
-def load_order_by_id(session: Session, order_id: int) -> Order | None:
+def load_order_by_id(session: Session, order_id: UUID) -> Order | None:
     """Load an order by id with items eagerly loaded. Returns None if absent."""
     stmt = select(Order).where(Order.id == order_id).options(selectinload(Order.items))  # type: ignore[arg-type]
     return session.exec(stmt).one_or_none()

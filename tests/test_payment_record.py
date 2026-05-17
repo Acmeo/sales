@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 
@@ -13,7 +14,7 @@ from sales.payment_record import (
 
 def test_payment_is_pending_and_timestamped_on_creation() -> None:
     before = datetime.now(UTC)
-    payment = PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USD")
     after = datetime.now(UTC)
 
     assert payment.status == PaymentStatus.PENDING
@@ -27,31 +28,31 @@ def test_payment_is_pending_and_timestamped_on_creation() -> None:
 
 def test_payment_rejects_zero_amount() -> None:
     with pytest.raises(PaymentRecordInvariantError):
-        PaymentRecord(order_id=1, amount=Decimal("0"), currency="USD")
+        PaymentRecord(order_id=uuid4(), amount=Decimal("0"), currency="USD")
 
 
 def test_payment_rejects_negative_amount() -> None:
     with pytest.raises(PaymentRecordInvariantError):
-        PaymentRecord(order_id=1, amount=Decimal("-1.00"), currency="USD")
+        PaymentRecord(order_id=uuid4(), amount=Decimal("-1.00"), currency="USD")
 
 
 def test_payment_rejects_currency_too_short() -> None:
     with pytest.raises(PaymentRecordInvariantError):
-        PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="US")
+        PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="US")
 
 
 def test_payment_rejects_currency_too_long() -> None:
     with pytest.raises(PaymentRecordInvariantError):
-        PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USDD")
+        PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USDD")
 
 
 def test_payment_rejects_lowercase_currency() -> None:
     with pytest.raises(PaymentRecordInvariantError):
-        PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="usd")
+        PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="usd")
 
 
 def test_authorize_pending_payment_sets_state_reference_and_timestamp() -> None:
-    payment = PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USD")
     before = datetime.now(UTC)
     payment.authorize("ref-123")
     after = datetime.now(UTC)
@@ -63,27 +64,27 @@ def test_authorize_pending_payment_sets_state_reference_and_timestamp() -> None:
 
 
 def test_authorize_with_empty_reference_raises() -> None:
-    payment = PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USD")
     with pytest.raises(PaymentRecordInvariantError):
         payment.authorize("   ")
 
 
 def test_authorize_authorized_payment_raises() -> None:
-    payment = PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USD")
     payment.authorize("ref-1")
     with pytest.raises(PaymentRecordStateError):
         payment.authorize("ref-2")
 
 
 def test_authorize_failed_payment_raises() -> None:
-    payment = PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USD")
     payment.fail("declined")
     with pytest.raises(PaymentRecordStateError):
         payment.authorize("ref")
 
 
 def test_authorize_refunded_payment_raises() -> None:
-    payment = PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USD")
     payment.authorize("ref-1")
     payment.refund()
     with pytest.raises(PaymentRecordStateError):
@@ -91,7 +92,7 @@ def test_authorize_refunded_payment_raises() -> None:
 
 
 def test_fail_pending_payment_sets_state_reason_and_timestamp() -> None:
-    payment = PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USD")
     before = datetime.now(UTC)
     payment.fail("declined")
     after = datetime.now(UTC)
@@ -103,27 +104,27 @@ def test_fail_pending_payment_sets_state_reason_and_timestamp() -> None:
 
 
 def test_fail_with_empty_reason_raises() -> None:
-    payment = PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USD")
     with pytest.raises(PaymentRecordInvariantError):
         payment.fail("   ")
 
 
 def test_fail_authorized_payment_raises() -> None:
-    payment = PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USD")
     payment.authorize("ref-1")
     with pytest.raises(PaymentRecordStateError):
         payment.fail("declined")
 
 
 def test_fail_failed_payment_raises() -> None:
-    payment = PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USD")
     payment.fail("declined")
     with pytest.raises(PaymentRecordStateError):
         payment.fail("declined again")
 
 
 def test_fail_refunded_payment_raises() -> None:
-    payment = PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USD")
     payment.authorize("ref-1")
     payment.refund()
     with pytest.raises(PaymentRecordStateError):
@@ -131,7 +132,7 @@ def test_fail_refunded_payment_raises() -> None:
 
 
 def test_refund_authorized_payment_sets_state_and_timestamp() -> None:
-    payment = PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USD")
     payment.authorize("ref-1")
     before = datetime.now(UTC)
     payment.refund()
@@ -143,20 +144,20 @@ def test_refund_authorized_payment_sets_state_and_timestamp() -> None:
 
 
 def test_refund_pending_payment_raises() -> None:
-    payment = PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USD")
     with pytest.raises(PaymentRecordStateError):
         payment.refund()
 
 
 def test_refund_failed_payment_raises() -> None:
-    payment = PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USD")
     payment.fail("declined")
     with pytest.raises(PaymentRecordStateError):
         payment.refund()
 
 
 def test_refund_refunded_payment_raises() -> None:
-    payment = PaymentRecord(order_id=1, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(order_id=uuid4(), amount=Decimal("10.00"), currency="USD")
     payment.authorize("ref-1")
     payment.refund()
     with pytest.raises(PaymentRecordStateError):

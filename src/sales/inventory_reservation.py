@@ -14,6 +14,7 @@ classes bypass pydantic's validation chain.
 from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
+from uuid import UUID, uuid4
 
 from sqlmodel import Field, Session, SQLModel, select
 
@@ -36,8 +37,8 @@ class InventoryReservationInvariantError(Exception):
 class InventoryReservation(SQLModel, table=True):
     __tablename__ = "inventory_reservations"
 
-    id: int | None = Field(default=None, primary_key=True)
-    order_id: int = Field(foreign_key="orders.id", index=True)
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    order_id: UUID = Field(foreign_key="orders.id", index=True)
     product_id: str = Field(index=True)
     quantity: int
     status: ReservationStatus = Field(default=ReservationStatus.PENDING)
@@ -91,10 +92,10 @@ def save_reservation(session: Session, reservation: InventoryReservation) -> Non
     session.flush()
 
 
-def load_reservation_by_id(session: Session, reservation_id: int) -> InventoryReservation | None:
+def load_reservation_by_id(session: Session, reservation_id: UUID) -> InventoryReservation | None:
     return session.get(InventoryReservation, reservation_id)
 
 
-def load_reservations_for_order(session: Session, order_id: int) -> list[InventoryReservation]:
+def load_reservations_for_order(session: Session, order_id: UUID) -> list[InventoryReservation]:
     stmt = select(InventoryReservation).where(InventoryReservation.order_id == order_id)
     return list(session.exec(stmt))
