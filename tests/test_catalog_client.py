@@ -1,0 +1,145 @@
+from decimal import Decimal
+from uuid import uuid4
+
+import httpx
+import pytest
+import respx
+
+from sales.catalog_client import (
+    CatalogProtocolError,
+    CatalogUnavailable,
+    ProductAvailability,
+    ProductPrice,
+    fetch_availability,
+    fetch_prices,
+)
+
+
+def test_fetch_prices_happy_path_single_product(http_client_settings: None) -> None:
+    product_id = uuid4()
+    with respx.mock(base_url="http://catalog.test") as router:
+        router.get("/v1/prices").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "prices": [
+                        {
+                            "product_id": str(product_id),
+                            "amount": "10.50",
+                            "currency": "EUR",
+                        }
+                    ]
+                },
+            )
+        )
+        result = fetch_prices([product_id])
+    assert result == [ProductPrice(product_id=product_id, amount=Decimal("10.50"), currency="EUR")]
+
+
+def test_fetch_prices_happy_path_multiple_products(http_client_settings: None) -> None:
+    p1, p2 = uuid4(), uuid4()
+    with respx.mock(base_url="http://catalog.test") as router:
+        route = router.get("/v1/prices").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "prices": [
+                        {
+                            "product_id": str(p1),
+                            "amount": "1.00",
+                            "currency": "EUR",
+                        },
+                        {
+                            "product_id": str(p2),
+                            "amount": "2.34",
+                            "currency": "EUR",
+                        },
+                    ]
+                },
+            )
+        )
+        result = fetch_prices([p1, p2])
+    assert route.called
+    assert {p.product_id for p in result} == {p1, p2}
+    assert {p.amount for p in result} == {Decimal("1.00"), Decimal("2.34")}
+
+
+def test_fetch_prices_empty_list_makes_no_request(http_client_settings: None) -> None:
+    with respx.mock(base_url="http://catalog.test", assert_all_called=False) as router:
+        route = router.get("/v1/prices").mock(return_value=httpx.Response(200, json={}))
+        result = fetch_prices([])
+    assert result == []
+    assert not route.called
+
+
+@pytest.mark.parametrize("status", [500, 502, 503, 504])
+def test_fetch_prices_5xx_raises_unavailable(http_client_settings: None, status: int) -> None:
+    with respx.mock(base_url="http://catalog.test") as router:
+        router.get("/v1/prices").mock(return_value=httpx.Response(status))
+        with pytest.raises(CatalogUnavailable):
+            fetch_prices([uuid4()])
+
+
+def test_fetch_prices_timeout_raises_unavailable(http_client_settings: None) -> None:
+    with respx.mock(base_url="http://catalog.test") as router:
+        router.get("/v1/prices").mock(side_effect=httpx.TimeoutException("timeout"))
+        with pytest.raises(CatalogUnavailable):
+            fetch_prices([uuid4()])
+
+
+def test_fetch_prices_missing_prices_key_raises_protocol_error(
+    http_client_settings: None,
+) -> None:
+    with respx.mock(base_url="http://catalog.test") as router:
+        router.get("/v1/prices").mock(
+            return_value=httpx.Response(200, json={"unexpected": "shape"})
+        )
+        with pytest.raises(CatalogProtocolError):
+            fetch_prices([uuid4()])
+
+
+def test_fetch_prices_invalid_json_raises_protocol_error(
+    http_client_settings: None,
+) -> None:
+    with respx.mock(base_url="http://catalog.test") as router:
+        router.get("/v1/prices").mock(
+            return_value=httpx.Response(
+                200, content=b"not json", headers={"content-type": "application/json"}
+            )
+        )
+        with pytest.raises(CatalogProtocolError):
+            fetch_prices([uuid4()])
+
+
+def test_fetch_prices_404_raises_protocol_error(http_client_settings: None) -> None:
+    with respx.mock(base_url="http://catalog.test") as router:
+        router.get("/v1/prices").mock(return_value=httpx.Response(404))
+        with pytest.raises(CatalogProtocolError):
+            fetch_prices([uuid4()])
+
+
+def test_fetch_availability_happy_path(http_client_settings: None) -> None:
+    p1 = uuid4()
+    with respx.mock(base_url="http://catalog.test") as router:
+        router.get("/v1/availability").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "availability": [
+                        {"product_id": str(p1), "available": 12},
+                    ]
+                },
+            )
+        )
+        result = fetch_availability([p1])
+    assert result == [ProductAvailability(product_id=p1, available=12)]
+
+
+def test_fetch_availability_empty_list_makes_no_request(
+    http_client_settings: None,
+) -> None:
+    with respx.mock(base_url="http://catalog.test", assert_all_called=False) as router:
+        route = router.get("/v1/availability").mock(return_value=httpx.Response(200, json={}))
+        result = fetch_availability([])
+    assert result == []
+    assert not route.called

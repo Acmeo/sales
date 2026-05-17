@@ -9,6 +9,13 @@ class Settings(BaseSettings):
     database_url: str
     echo_sql: bool = False
 
+    catalog_base_url: str
+    catalog_timeout_seconds: float = 5.0
+    identity_base_url: str
+    identity_timeout_seconds: float = 5.0
+    payment_gateway_base_url: str
+    payment_gateway_timeout_seconds: float = 10.0
+
 
 @lru_cache
 def get_settings() -> Settings:
