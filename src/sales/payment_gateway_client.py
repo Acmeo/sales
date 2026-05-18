@@ -44,7 +44,7 @@ class PaymentDeclined(Exception):  # noqa: N818
 class PaymentAuthorization(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    authorization_id: UUID
+    authorization_id: str
     status: str
     reference: str
 

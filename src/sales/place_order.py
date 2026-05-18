@@ -15,9 +15,9 @@ subsequent step.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from uuid import UUID
 
 from sqlmodel import Session
 
@@ -48,11 +48,24 @@ class CurrencyMismatch(Exception):  # noqa: N818
     """Raised when products in the cart are priced in mixed currencies."""
 
 
+@dataclass(frozen=True)
+class OrderRequestItem:
+    """Cart input from the caller — only what the client knows.
+
+    Price and product name are resolved against Catalog inside place_order;
+    they are not part of the request shape because the client does not know
+    them authoritatively.
+    """
+
+    product_id: str
+    quantity: int
+
+
 def place_order(
     *,
     session: Session,
     session_token: str,
-    items: list[CartItemInput],
+    items: list[OrderRequestItem],
     payment_method_token: str,
     discount_percent: Decimal | None = None,
 ) -> Order:
@@ -61,47 +74,47 @@ def place_order(
 
     customer = identity_client.validate_session(session_token)
 
-    product_uuids = [UUID(item.product_id) for item in items]
-    prices = catalog_client.fetch_prices(product_uuids)
-    availability = catalog_client.fetch_availability(product_uuids)
+    product_ids = [item.product_id for item in items]
+    prices = catalog_client.fetch_prices(product_ids)
+    availability = catalog_client.fetch_availability(product_ids)
 
     prices_by_id = {p.product_id: p for p in prices}
     availability_by_id = {a.product_id: a for a in availability}
 
-    for item, product_uuid in zip(items, product_uuids, strict=True):
-        if product_uuid not in prices_by_id:
+    for item in items:
+        if item.product_id not in prices_by_id:
             raise ProductNotInCatalog(f"product not priced by catalog: {item.product_id}")
-        if product_uuid not in availability_by_id:
+        if item.product_id not in availability_by_id:
             raise ProductNotInCatalog(
                 f"product availability missing from catalog: {item.product_id}"
             )
-        available = availability_by_id[product_uuid].available
+        available = availability_by_id[item.product_id].available
         if available < item.quantity:
             raise InsufficientAvailability(
                 f"product {item.product_id}: requested {item.quantity}, available {available}"
             )
 
-    currencies = {prices_by_id[uid].currency for uid in product_uuids}
+    currencies = {prices_by_id[item.product_id].currency for item in items}
     if len(currencies) > 1:
         raise CurrencyMismatch(f"mixed currencies in cart: {sorted(currencies)}")
     currency = next(iter(currencies))
 
-    priced_inputs = [
+    cart_items = [
         CartItemInput(
-            product_id=str(product_uuid),
-            product_name=prices_by_id[product_uuid].product_name,
+            product_id=item.product_id,
+            product_name=prices_by_id[item.product_id].product_name,
             quantity=item.quantity,
-            unit_price=prices_by_id[product_uuid].amount,
+            unit_price=prices_by_id[item.product_id].amount,
         )
-        for item, product_uuid in zip(items, product_uuids, strict=True)
+        for item in items
     ]
-    pricing_result = apply_pricing(priced_inputs, discount_percent=discount_percent)
+    pricing_result = apply_pricing(cart_items, discount_percent=discount_percent)
 
     tax_breakdown = compute_tax(pricing_result.subtotal, customer.country_code)
 
     now = datetime.now(UTC)
     order = Order(
-        customer_id=str(customer.customer_id),
+        customer_id=customer.customer_id,
         status=OrderStatus.PENDING,
         subtotal=pricing_result.subtotal,
         tax=tax_breakdown.tax,
@@ -122,13 +135,13 @@ def place_order(
     reservations = [
         InventoryReservation(
             order_id=order.id,
-            product_id=str(product_uuid),
+            product_id=item.product_id,
             quantity=item.quantity,
             status=ReservationStatus.PENDING,
             created_at=now,
             expires_at=now + RESERVATION_TTL,
         )
-        for item, product_uuid in zip(items, product_uuids, strict=True)
+        for item in items
     ]
 
     payment = PaymentRecord(
@@ -163,7 +176,7 @@ def place_order(
         event_type="OrderConfirmed",
         payload={
             "order_id": str(order.id),
-            "customer_id": str(customer.customer_id),
+            "customer_id": customer.customer_id,
             "total": str(order.total),
             "currency": currency,
             "items": [

@@ -18,10 +18,10 @@ from sales.payment_record import PaymentRecord, PaymentStatus
 from sales.place_order import (
     CurrencyMismatch,
     InsufficientAvailability,
+    OrderRequestItem,
     ProductNotInCatalog,
     place_order,
 )
-from sales.pricing import CartItemInput
 
 
 def _identity_response(customer_id: UUID, country_code: str = "ES") -> Response:
@@ -71,17 +71,6 @@ def _payment_response(reference: str = "gw_ref_abc") -> Response:
     )
 
 
-def _cart_input(product_id: UUID, quantity: int) -> CartItemInput:
-    """The caller's product_name/unit_price are ignored by place_order;
-    fill them with placeholder valid values."""
-    return CartItemInput(
-        product_id=str(product_id),
-        product_name="ignored-by-place-order",
-        quantity=quantity,
-        unit_price=Decimal("1.00"),
-    )
-
-
 def test_place_order_single_item_happy_path(http_client_settings: None, session: Session) -> None:
     customer_id = uuid4()
     product_id = uuid4()
@@ -102,7 +91,7 @@ def test_place_order_single_item_happy_path(http_client_settings: None, session:
         order = place_order(
             session=session,
             session_token="tok-1",
-            items=[_cart_input(product_id, 2)],
+            items=[OrderRequestItem(product_id=str(product_id), quantity=2)],
             payment_method_token="pm-tok-1",
         )
 
@@ -171,9 +160,9 @@ def test_place_order_multi_item_happy_path(http_client_settings: None, session: 
             session=session,
             session_token="tok",
             items=[
-                _cart_input(p1, 3),  # 30.00
-                _cart_input(p2, 2),  # 40.00
-                _cart_input(p3, 4),  # 20.00
+                OrderRequestItem(product_id=str(p1), quantity=3),  # 30.00
+                OrderRequestItem(product_id=str(p2), quantity=2),  # 40.00
+                OrderRequestItem(product_id=str(p3), quantity=4),  # 20.00
             ],
             payment_method_token="pm-tok",
         )
@@ -215,7 +204,7 @@ def test_place_order_with_discount(http_client_settings: None, session: Session)
         order = place_order(
             session=session,
             session_token="tok",
-            items=[_cart_input(product_id, 1)],
+            items=[OrderRequestItem(product_id=str(product_id), quantity=1)],
             payment_method_token="pm-tok",
             discount_percent=Decimal("10"),
         )
@@ -258,7 +247,7 @@ def test_place_order_tax_by_jurisdiction(
         order = place_order(
             session=session,
             session_token="tok",
-            items=[_cart_input(product_id, 1)],
+            items=[OrderRequestItem(product_id=str(product_id), quantity=1)],
             payment_method_token="pm-tok",
         )
 
@@ -287,7 +276,7 @@ def test_place_order_emits_outbox_event_with_correct_shape(
         order = place_order(
             session=session,
             session_token="tok",
-            items=[_cart_input(product_id, 2)],
+            items=[OrderRequestItem(product_id=str(product_id), quantity=2)],
             payment_method_token="pm-tok",
         )
 
@@ -337,7 +326,7 @@ def test_place_order_payment_gateway_receives_idempotency_key(
         order = place_order(
             session=session,
             session_token="tok",
-            items=[_cart_input(product_id, 1)],
+            items=[OrderRequestItem(product_id=str(product_id), quantity=1)],
             payment_method_token="pm-tok",
         )
 
@@ -376,7 +365,7 @@ def test_place_order_product_not_in_catalog(http_client_settings: None, session:
             place_order(
                 session=session,
                 session_token="tok",
-                items=[_cart_input(requested, 1)],
+                items=[OrderRequestItem(product_id=str(requested), quantity=1)],
                 payment_method_token="pm-tok",
             )
 
@@ -407,7 +396,7 @@ def test_place_order_insufficient_availability(
             place_order(
                 session=session,
                 session_token="tok",
-                items=[_cart_input(product_id, 5)],
+                items=[OrderRequestItem(product_id=str(product_id), quantity=5)],
                 payment_method_token="pm-tok",
             )
 
@@ -448,7 +437,7 @@ def test_place_order_invalid_session(http_client_settings: None, session: Sessio
             place_order(
                 session=session,
                 session_token="bad-tok",
-                items=[_cart_input(product_id, 1)],
+                items=[OrderRequestItem(product_id=str(product_id), quantity=1)],
                 payment_method_token="pm-tok",
             )
 
@@ -483,7 +472,10 @@ def test_place_order_currency_mismatch(http_client_settings: None, session: Sess
             place_order(
                 session=session,
                 session_token="tok",
-                items=[_cart_input(p1, 1), _cart_input(p2, 1)],
+                items=[
+                    OrderRequestItem(product_id=str(p1), quantity=1),
+                    OrderRequestItem(product_id=str(p2), quantity=1),
+                ],
                 payment_method_token="pm-tok",
             )
 

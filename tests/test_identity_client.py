@@ -14,13 +14,13 @@ from sales.identity_client import (
 
 
 def test_validate_session_happy_path(http_client_settings: None) -> None:
-    customer_id = uuid4()
+    customer_id = str(uuid4())
     with respx.mock(base_url="http://identity.test") as router:
         router.post("/v1/sessions/validate").mock(
             return_value=httpx.Response(
                 200,
                 json={
-                    "customer_id": str(customer_id),
+                    "customer_id": customer_id,
                     "email": "alice@example.com",
                     "country_code": "ES",
                 },
@@ -28,6 +28,29 @@ def test_validate_session_happy_path(http_client_settings: None) -> None:
         )
         result = validate_session("session-token")
     assert result == Customer(customer_id=customer_id, email="alice@example.com", country_code="ES")
+
+
+def test_validate_session_accepts_non_uuid_customer_id(
+    http_client_settings: None,
+) -> None:
+    """Identity client treats customer_id as an opaque string, not a UUID.
+
+    Identity may federate and emit namespaced ids like "google:user_12345";
+    Sales must not impose UUID structure on identifiers it does not own.
+    """
+    with respx.mock(base_url="http://identity.test") as router:
+        router.post("/v1/sessions/validate").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "customer_id": "google:user_12345",
+                    "email": "alice@example.com",
+                    "country_code": "ES",
+                },
+            )
+        )
+        result = validate_session("session-token")
+    assert result.customer_id == "google:user_12345"
 
 
 def test_validate_session_empty_token_makes_no_request(

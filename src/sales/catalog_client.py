@@ -3,13 +3,15 @@
 Catalog is a separate totality serving prices and availability. Sales
 queries it read-only over HTTP. This module defines the contract:
 
-  GET /v1/prices?product_id=<uuid>(&product_id=<uuid>)*
+  GET /v1/prices?product_id=<id>(&product_id=<id>)*
     -> { "prices": [ { "product_id", "product_name", "amount", "currency" }, ... ] }
 
-  GET /v1/availability?product_id=<uuid>(&product_id=<uuid>)*
+  GET /v1/availability?product_id=<id>(&product_id=<id>)*
     -> { "availability": [ { "product_id", "available" }, ... ] }
 
-Amounts are transmitted as decimal strings to preserve precision.
+Product identifiers are opaque strings. Catalog owns them and Sales
+reflects them verbatim without assuming UUID structure or any other
+shape. Amounts are transmitted as decimal strings to preserve precision.
 No retries are performed at this layer; failures surface as exceptions
 for the orchestrator to handle.
 """
@@ -17,7 +19,6 @@ for the orchestrator to handle.
 from __future__ import annotations
 
 from decimal import Decimal
-from uuid import UUID
 
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -36,7 +37,7 @@ class CatalogProtocolError(Exception):
 class ProductPrice(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    product_id: UUID
+    product_id: str
     product_name: str
     amount: Decimal
     currency: str
@@ -45,7 +46,7 @@ class ProductPrice(BaseModel):
 class ProductAvailability(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    product_id: UUID
+    product_id: str
     available: int
 
 
@@ -57,12 +58,12 @@ class _AvailabilityResponse(BaseModel):
     availability: list[ProductAvailability]
 
 
-def fetch_prices(product_ids: list[UUID]) -> list[ProductPrice]:
+def fetch_prices(product_ids: list[str]) -> list[ProductPrice]:
     if not product_ids:
         return []
     settings = get_settings()
     params: list[tuple[str, str | int | float | bool | None]] = [
-        ("product_id", str(pid)) for pid in product_ids
+        ("product_id", pid) for pid in product_ids
     ]
     try:
         with httpx.Client(
@@ -83,12 +84,12 @@ def fetch_prices(product_ids: list[UUID]) -> list[ProductPrice]:
         raise CatalogProtocolError(f"catalog response invalid: {exc}") from exc
 
 
-def fetch_availability(product_ids: list[UUID]) -> list[ProductAvailability]:
+def fetch_availability(product_ids: list[str]) -> list[ProductAvailability]:
     if not product_ids:
         return []
     settings = get_settings()
     params: list[tuple[str, str | int | float | bool | None]] = [
-        ("product_id", str(pid)) for pid in product_ids
+        ("product_id", pid) for pid in product_ids
     ]
     try:
         with httpx.Client(

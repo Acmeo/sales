@@ -14,8 +14,6 @@ No retries.
 
 from __future__ import annotations
 
-from uuid import UUID
-
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -37,7 +35,7 @@ class InvalidSession(Exception):  # noqa: N818
 class Customer(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    customer_id: UUID
+    customer_id: str
     email: str
     country_code: str
 

@@ -17,14 +17,14 @@ from sales.payment_gateway_client import (
 def test_authorize_happy_path_sends_idempotency_and_string_amount(
     http_client_settings: None,
 ) -> None:
-    authorization_id = uuid4()
+    authorization_id = str(uuid4())
     idempotency_key = uuid4()
     with respx.mock(base_url="http://payments.test") as router:
         route = router.post("/v1/authorizations").mock(
             return_value=httpx.Response(
                 200,
                 json={
-                    "authorization_id": str(authorization_id),
+                    "authorization_id": authorization_id,
                     "status": "authorized",
                     "reference": "ref-123",
                 },
