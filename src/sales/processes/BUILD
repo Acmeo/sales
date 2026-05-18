@@ -1,5 +1,5 @@
 python_sources(
-    name="entrypoints",
+    name="processes",
     resolve="python-default",
     dependencies=[
         "src/sales:sales@resolve=python-default",

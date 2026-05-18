@@ -10,15 +10,15 @@ import respx
 from httpx import Response
 from sqlmodel import Session, select
 
-from sales.identity_client import InvalidSession
-from sales.inventory_reservation import InventoryReservation, ReservationStatus
-from sales.order import Order, OrderItem, OrderStatus
-from sales.outbox import OutboxEvent
-from sales.payment_gateway_client import (
+from sales.clients.identity import InvalidSession
+from sales.clients.payment_gateway import (
     PaymentDeclined,
     PaymentGatewayProtocolError,
     PaymentGatewayUnavailable,
 )
+from sales.inventory_reservation import InventoryReservation, ReservationStatus
+from sales.order import Order, OrderItem, OrderStatus
+from sales.outbox import OutboxEvent
 from sales.payment_record import PaymentRecord, PaymentStatus
 from sales.place_order import (
     CurrencyMismatch,

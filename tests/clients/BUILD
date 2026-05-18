@@ -1,0 +1,10 @@
+python_tests(
+    name="tests",
+    resolve="python-dev",
+    dependencies=[
+        "src/sales:sales",
+        "src/sales/clients:clients@resolve=python-dev",
+        "3rdparty/python:dev#pytest",
+        "3rdparty/python:reqs#pydantic",
+    ],
+)

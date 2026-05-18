@@ -5,7 +5,7 @@ import httpx
 import pytest
 import respx
 
-from sales.catalog_client import (
+from sales.clients.catalog import (
     CatalogProtocolError,
     CatalogUnavailable,
     ProductAvailability,

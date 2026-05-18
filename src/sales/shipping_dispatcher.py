@@ -22,14 +22,14 @@ from enum import StrEnum
 
 from sqlmodel import Session, select
 
-from sales import shipping_carrier_client
-from sales.order import Order, OrderStatus
-from sales.outbox import enqueue_event
-from sales.shipping_carrier_client import (
+from sales.clients import shipping_carrier as shipping_carrier_client
+from sales.clients.shipping_carrier import (
     ShipmentItem,
     ShippingCarrierProtocolError,
     ShippingCarrierUnavailable,
 )
+from sales.order import Order, OrderStatus
+from sales.outbox import enqueue_event
 
 
 class ShippingDispatcherInvariantError(Exception):

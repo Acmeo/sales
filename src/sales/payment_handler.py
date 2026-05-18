@@ -26,18 +26,18 @@ from enum import StrEnum
 
 from sqlmodel import Session, select
 
-from sales import payment_gateway_client
+from sales.clients import payment_gateway as payment_gateway_client
+from sales.clients.payment_gateway import (
+    PaymentDeclined,
+    PaymentGatewayProtocolError,
+    PaymentGatewayUnavailable,
+)
 from sales.inventory_reservation import (
     InventoryReservation,
     load_reservations_for_order,
 )
 from sales.order import Order, load_order_by_id
 from sales.outbox import enqueue_event
-from sales.payment_gateway_client import (
-    PaymentDeclined,
-    PaymentGatewayProtocolError,
-    PaymentGatewayUnavailable,
-)
 from sales.payment_record import PaymentRecord, PaymentStatus
 
 

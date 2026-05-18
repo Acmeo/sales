@@ -34,7 +34,10 @@ from uuid import UUID
 
 from sqlmodel import Session
 
-from sales import catalog_client, identity_client, payment_gateway_client
+from sales.clients import catalog as catalog_client
+from sales.clients import identity as identity_client
+from sales.clients import payment_gateway as payment_gateway_client
+from sales.clients.payment_gateway import PaymentDeclined
 from sales.inventory_reservation import (
     InventoryReservation,
     ReservationStatus,
@@ -42,7 +45,6 @@ from sales.inventory_reservation import (
 )
 from sales.order import Order, OrderItem, OrderStatus, save_order
 from sales.outbox import enqueue_event
-from sales.payment_gateway_client import PaymentDeclined
 from sales.payment_record import PaymentRecord, PaymentStatus, save_payment
 from sales.pricing import CartItemInput, apply_pricing
 from sales.tax import compute_tax

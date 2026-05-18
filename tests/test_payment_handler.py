@@ -435,7 +435,7 @@ def test_pending_order_from_place_order_can_be_confirmed_by_handler(
     http_client_settings: None, session: Session
 ) -> None:
     """End-to-end: a PENDING order left by place_order is closed by the handler."""
-    from sales.payment_gateway_client import PaymentGatewayUnavailable
+    from sales.clients.payment_gateway import PaymentGatewayUnavailable
 
     customer_id = uuid4()
     product_id = uuid4()

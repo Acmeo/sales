@@ -5,7 +5,7 @@ import httpx
 import pytest
 import respx
 
-from sales.payment_gateway_client import (
+from sales.clients.payment_gateway import (
     PaymentAuthorization,
     PaymentDeclined,
     PaymentGatewayProtocolError,

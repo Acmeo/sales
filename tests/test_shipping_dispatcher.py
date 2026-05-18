@@ -9,6 +9,8 @@ import httpx
 import pytest
 import respx
 from httpx import Response
+from sqlmodel import Session, select
+
 from sales.order import Order, OrderItem, OrderStatus
 from sales.outbox import OutboxEvent
 from sales.shipping_dispatcher import (
@@ -17,7 +19,6 @@ from sales.shipping_dispatcher import (
     process_confirmed_order,
     process_pending_shipments_batch,
 )
-from sqlmodel import Session, select
 
 
 def _carrier_ok(

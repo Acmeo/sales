@@ -5,7 +5,7 @@ import httpx
 import pytest
 import respx
 
-from sales.shipping_carrier_client import (
+from sales.clients.shipping_carrier import (
     Shipment,
     ShipmentItem,
     ShippingCarrierProtocolError,

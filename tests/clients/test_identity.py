@@ -4,7 +4,7 @@ import httpx
 import pytest
 import respx
 
-from sales.identity_client import (
+from sales.clients.identity import (
     Customer,
     IdentityProtocolError,
     IdentityUnavailable,
