@@ -29,6 +29,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Any
+from uuid import UUID
 
 from sqlmodel import Session
 
@@ -80,6 +82,7 @@ def place_order(
     items: list[OrderRequestItem],
     payment_method_token: str,
     discount_percent: Decimal | None = None,
+    order_id: UUID | None = None,
 ) -> Order:
     if not items:
         raise InsufficientAvailability("cart is empty")
@@ -125,14 +128,20 @@ def place_order(
     tax_breakdown = compute_tax(pricing_result.subtotal, customer.country_code)
 
     now = datetime.now(UTC)
-    order = Order(
-        customer_id=customer.customer_id,
-        status=OrderStatus.PENDING,
-        subtotal=pricing_result.subtotal,
-        tax=tax_breakdown.tax,
-        total=tax_breakdown.total,
-        created_at=now,
-    )
+    order_kwargs: dict[str, Any] = {
+        "customer_id": customer.customer_id,
+        "status": OrderStatus.PENDING,
+        "subtotal": pricing_result.subtotal,
+        "tax": tax_breakdown.tax,
+        "total": tax_breakdown.total,
+        "created_at": now,
+    }
+    # Only include id if the caller supplied one; otherwise let Order's
+    # default_factory=uuid4 run. Passing id=None explicitly disables the
+    # factory and persists a NULL primary key.
+    if order_id is not None:
+        order_kwargs["id"] = order_id
+    order = Order(**order_kwargs)
     for priced in pricing_result.items:
         order.items.append(
             OrderItem(

@@ -10,6 +10,7 @@ import pytest
 from pydantic import TypeAdapter
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
+from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
 # Import model modules so SQLModel.metadata is populated before create_all.
@@ -60,6 +61,10 @@ def sqlite_engine() -> Iterator[Engine]:
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},
+        # StaticPool keeps a single shared connection, so SQLite's
+        # connection-scoped :memory: database is visible across threads
+        # (FastAPI's TestClient runs def endpoints in a threadpool).
+        poolclass=StaticPool,
     )
 
     @event.listens_for(engine, "connect")

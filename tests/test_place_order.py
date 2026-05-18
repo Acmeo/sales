@@ -76,6 +76,37 @@ def _payment_response(reference: str = "gw_ref_abc") -> Response:
     )
 
 
+def test_place_order_accepts_externally_generated_order_id(
+    http_client_settings: None, session: Session
+) -> None:
+    customer_id = uuid4()
+    product_id = uuid4()
+    external_order_id = uuid4()
+    with respx.mock(assert_all_called=True) as router:
+        router.post("http://identity.test/v1/sessions/validate").mock(
+            return_value=_identity_response(customer_id)
+        )
+        router.get("http://catalog.test/v1/prices").mock(
+            return_value=_prices_response([(product_id, "Widget", "50.00", "EUR")])
+        )
+        router.get("http://catalog.test/v1/availability").mock(
+            return_value=_availability_response([(product_id, 10)])
+        )
+        router.post("http://payments.test/v1/authorizations").mock(return_value=_payment_response())
+
+        order = place_order(
+            session=session,
+            session_token="tok",
+            items=[OrderRequestItem(product_id=str(product_id), quantity=1)],
+            payment_method_token="pm-tok",
+            order_id=external_order_id,
+        )
+
+    assert order.id == external_order_id
+    db_order = session.exec(select(Order).where(Order.id == external_order_id)).one()
+    assert db_order.id == external_order_id
+
+
 def test_place_order_single_item_happy_path(http_client_settings: None, session: Session) -> None:
     customer_id = uuid4()
     product_id = uuid4()
