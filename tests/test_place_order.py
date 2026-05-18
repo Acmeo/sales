@@ -14,6 +14,11 @@ from sales.identity_client import InvalidSession
 from sales.inventory_reservation import InventoryReservation, ReservationStatus
 from sales.order import Order, OrderItem, OrderStatus
 from sales.outbox import OutboxEvent
+from sales.payment_gateway_client import (
+    PaymentDeclined,
+    PaymentGatewayProtocolError,
+    PaymentGatewayUnavailable,
+)
 from sales.payment_record import PaymentRecord, PaymentStatus
 from sales.place_order import (
     CurrencyMismatch,
@@ -481,3 +486,204 @@ def test_place_order_currency_mismatch(http_client_settings: None, session: Sess
 
     assert not gateway_route.called
     _assert_no_db_rows(session)
+
+
+def test_place_order_payment_declined_compensates_and_reraises(
+    http_client_settings: None, session: Session
+) -> None:
+    customer_id = uuid4()
+    product_id = uuid4()
+    with respx.mock(assert_all_called=True) as router:
+        router.post("http://identity.test/v1/sessions/validate").mock(
+            return_value=_identity_response(customer_id)
+        )
+        router.get("http://catalog.test/v1/prices").mock(
+            return_value=_prices_response([(product_id, "Widget", "50.00", "EUR")])
+        )
+        router.get("http://catalog.test/v1/availability").mock(
+            return_value=_availability_response([(product_id, 10)])
+        )
+        router.post("http://payments.test/v1/authorizations").mock(
+            return_value=Response(402, json={"status": "declined", "reason": "insufficient_funds"})
+        )
+
+        with pytest.raises(PaymentDeclined) as exc_info:
+            place_order(
+                session=session,
+                session_token="tok",
+                items=[OrderRequestItem(product_id=str(product_id), quantity=2)],
+                payment_method_token="pm-tok",
+            )
+
+    assert exc_info.value.reason == "insufficient_funds"
+
+    session.expire_all()
+    db_orders = list(session.exec(select(Order)))
+    assert len(db_orders) == 1
+    assert db_orders[0].status == OrderStatus.CANCELLED
+    assert db_orders[0].cancelled_at is not None
+
+    db_payments = list(session.exec(select(PaymentRecord)))
+    assert len(db_payments) == 1
+    assert db_payments[0].status == PaymentStatus.FAILED
+    assert db_payments[0].failure_reason == "insufficient_funds"
+    assert db_payments[0].failed_at is not None
+    assert db_payments[0].gateway_reference is None
+
+    db_reservations = list(session.exec(select(InventoryReservation)))
+    assert len(db_reservations) == 1
+    assert db_reservations[0].status == ReservationStatus.RELEASED
+    assert db_reservations[0].released_at is not None
+
+    db_events = list(session.exec(select(OutboxEvent)))
+    assert len(db_events) == 1
+    event = db_events[0]
+    assert event.event_type == "OrderCancelled"
+    assert event.aggregate_type == "Order"
+    assert event.aggregate_id == str(db_orders[0].id)
+
+
+def test_order_cancelled_event_payload_shape(http_client_settings: None, session: Session) -> None:
+    customer_id = uuid4()
+    product_id = uuid4()
+    with respx.mock(assert_all_called=True) as router:
+        router.post("http://identity.test/v1/sessions/validate").mock(
+            return_value=_identity_response(customer_id)
+        )
+        router.get("http://catalog.test/v1/prices").mock(
+            return_value=_prices_response([(product_id, "Widget", "50.00", "EUR")])
+        )
+        router.get("http://catalog.test/v1/availability").mock(
+            return_value=_availability_response([(product_id, 10)])
+        )
+        router.post("http://payments.test/v1/authorizations").mock(
+            return_value=Response(402, json={"status": "declined", "reason": "do_not_honor"})
+        )
+
+        with pytest.raises(PaymentDeclined):
+            place_order(
+                session=session,
+                session_token="tok",
+                items=[OrderRequestItem(product_id=str(product_id), quantity=1)],
+                payment_method_token="pm-tok",
+            )
+
+    events = list(session.exec(select(OutboxEvent)))
+    assert len(events) == 1
+    payload = events[0].payload
+    assert UUID(payload["order_id"])  # parses as UUID
+    assert payload["customer_id"] == str(customer_id)
+    assert payload["reason"] == "payment_declined"
+    assert payload["decline_reason"] == "do_not_honor"
+    parsed = datetime.fromisoformat(payload["cancelled_at"])
+    assert parsed.tzinfo is not None
+
+
+def _assert_db_is_pending(session: Session) -> None:
+    session.expire_all()
+    db_orders = list(session.exec(select(Order)))
+    assert len(db_orders) == 1
+    assert db_orders[0].status == OrderStatus.PENDING
+    assert db_orders[0].confirmed_at is None
+    assert db_orders[0].cancelled_at is None
+
+    db_payments = list(session.exec(select(PaymentRecord)))
+    assert len(db_payments) == 1
+    assert db_payments[0].status == PaymentStatus.PENDING
+    assert db_payments[0].gateway_reference is None
+    assert db_payments[0].failure_reason is None
+
+    db_reservations = list(session.exec(select(InventoryReservation)))
+    assert len(db_reservations) >= 1
+    assert all(r.status == ReservationStatus.PENDING for r in db_reservations)
+
+    db_events = list(session.exec(select(OutboxEvent)))
+    assert db_events == []
+
+
+def test_place_order_gateway_unavailable_leaves_pending_in_db(
+    http_client_settings: None, session: Session
+) -> None:
+    customer_id = uuid4()
+    product_id = uuid4()
+    with respx.mock(assert_all_called=True) as router:
+        router.post("http://identity.test/v1/sessions/validate").mock(
+            return_value=_identity_response(customer_id)
+        )
+        router.get("http://catalog.test/v1/prices").mock(
+            return_value=_prices_response([(product_id, "Widget", "50.00", "EUR")])
+        )
+        router.get("http://catalog.test/v1/availability").mock(
+            return_value=_availability_response([(product_id, 10)])
+        )
+        router.post("http://payments.test/v1/authorizations").mock(return_value=Response(503))
+
+        with pytest.raises(PaymentGatewayUnavailable):
+            place_order(
+                session=session,
+                session_token="tok",
+                items=[OrderRequestItem(product_id=str(product_id), quantity=2)],
+                payment_method_token="pm-tok",
+            )
+
+    _assert_db_is_pending(session)
+
+
+def test_place_order_gateway_timeout_leaves_pending_in_db(
+    http_client_settings: None, session: Session
+) -> None:
+    customer_id = uuid4()
+    product_id = uuid4()
+    with respx.mock(assert_all_called=True) as router:
+        router.post("http://identity.test/v1/sessions/validate").mock(
+            return_value=_identity_response(customer_id)
+        )
+        router.get("http://catalog.test/v1/prices").mock(
+            return_value=_prices_response([(product_id, "Widget", "50.00", "EUR")])
+        )
+        router.get("http://catalog.test/v1/availability").mock(
+            return_value=_availability_response([(product_id, 10)])
+        )
+        router.post("http://payments.test/v1/authorizations").mock(
+            side_effect=httpx.TimeoutException("timeout")
+        )
+
+        with pytest.raises(PaymentGatewayUnavailable):
+            place_order(
+                session=session,
+                session_token="tok",
+                items=[OrderRequestItem(product_id=str(product_id), quantity=2)],
+                payment_method_token="pm-tok",
+            )
+
+    _assert_db_is_pending(session)
+
+
+def test_place_order_gateway_protocol_error_leaves_pending_in_db(
+    http_client_settings: None, session: Session
+) -> None:
+    customer_id = uuid4()
+    product_id = uuid4()
+    with respx.mock(assert_all_called=True) as router:
+        router.post("http://identity.test/v1/sessions/validate").mock(
+            return_value=_identity_response(customer_id)
+        )
+        router.get("http://catalog.test/v1/prices").mock(
+            return_value=_prices_response([(product_id, "Widget", "50.00", "EUR")])
+        )
+        router.get("http://catalog.test/v1/availability").mock(
+            return_value=_availability_response([(product_id, 10)])
+        )
+        router.post("http://payments.test/v1/authorizations").mock(
+            return_value=Response(200, json={"unexpected": "shape"})
+        )
+
+        with pytest.raises(PaymentGatewayProtocolError):
+            place_order(
+                session=session,
+                session_token="tok",
+                items=[OrderRequestItem(product_id=str(product_id), quantity=2)],
+                payment_method_token="pm-tok",
+            )
+
+    _assert_db_is_pending(session)
