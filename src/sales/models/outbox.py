@@ -30,8 +30,8 @@ class OutboxEvent(SQLModel, table=True):
     __tablename__ = "outbox_events"
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
-    aggregate_type: str = Field(index=True, max_length=64)
-    aggregate_id: str = Field(index=True, max_length=64)
+    entity_type: str = Field(index=True, max_length=64)
+    entity_id: str = Field(index=True, max_length=64)
     event_type: str = Field(max_length=128)
     payload: dict[str, Any] = Field(sa_column=Column(JSON, nullable=False))
     occurred_at: datetime = Field(index=True)
@@ -42,17 +42,17 @@ class OutboxEvent(SQLModel, table=True):
     def __init__(
         self,
         *,
-        aggregate_type: str,
-        aggregate_id: str,
+        entity_type: str,
+        entity_id: str,
         event_type: str,
         payload: dict[str, Any],
         occurred_at: datetime | None = None,
         **kwargs: Any,
     ) -> None:
-        if not aggregate_type:
-            raise OutboxInvariantError("aggregate_type must not be empty")
-        if not aggregate_id:
-            raise OutboxInvariantError("aggregate_id must not be empty")
+        if not entity_type:
+            raise OutboxInvariantError("entity_type must not be empty")
+        if not entity_id:
+            raise OutboxInvariantError("entity_id must not be empty")
         if not event_type:
             raise OutboxInvariantError("event_type must not be empty")
         if not isinstance(payload, dict):
@@ -64,8 +64,8 @@ class OutboxEvent(SQLModel, table=True):
             raise OutboxInvariantError("occurred_at must be timezone-aware")
 
         super().__init__(
-            aggregate_type=aggregate_type,
-            aggregate_id=aggregate_id,
+            entity_type=entity_type,
+            entity_id=entity_id,
             event_type=event_type,
             payload=payload,
             occurred_at=occurred_at,
@@ -90,15 +90,15 @@ class OutboxEvent(SQLModel, table=True):
 def enqueue_event(
     session: Session,
     *,
-    aggregate_type: str,
-    aggregate_id: str,
+    entity_type: str,
+    entity_id: str,
     event_type: str,
     payload: dict[str, Any],
 ) -> OutboxEvent:
     """Add a new outbox event to the session. Caller commits."""
     event = OutboxEvent(
-        aggregate_type=aggregate_type,
-        aggregate_id=aggregate_id,
+        entity_type=entity_type,
+        entity_id=entity_id,
         event_type=event_type,
         payload=payload,
     )

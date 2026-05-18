@@ -12,17 +12,24 @@ import respx
 from httpx import Response
 from sqlmodel import Session, select
 
-from sales.inventory_reservation import InventoryReservation, ReservationStatus
-from sales.order import Order, OrderItem, OrderStatus
-from sales.outbox import OutboxEvent
-from sales.payment_handler import (
+from sales.models import (
+    InventoryReservation,
+    Order,
+    OrderItem,
+    OrderStatus,
+    OutboxEvent,
+    PaymentRecord,
+    PaymentStatus,
+    ReservationStatus,
+)
+from sales.place_order import (
+    OrderRequestItem,
     PaymentHandlerInvariantError,
     ProcessResult,
+    place_order,
     process_pending_payment,
     process_pending_payments_batch,
 )
-from sales.payment_record import PaymentRecord, PaymentStatus
-from sales.place_order import OrderRequestItem, place_order
 
 _ORDER_ID = "00000000-0000-0000-0000-000000000001"
 _ORDER_ITEM_ID = "00000000-0000-0000-0000-000000000011"
@@ -182,7 +189,7 @@ def test_process_pending_payment_with_gateway_success_transitions_to_confirmed(
     events = list(session.exec(select(OutboxEvent)))
     assert len(events) == 1
     assert events[0].event_type == "OrderConfirmed"
-    assert events[0].aggregate_id == str(payment.order_id)
+    assert events[0].entity_id == str(payment.order_id)
 
 
 def test_process_pending_payment_uses_payment_id_as_idempotency_key(

@@ -1,7 +1,7 @@
-"""Order aggregate for the Sales totality.
+"""Order model for the Sales totality.
 
 Defines the Order and OrderItem SQLModel classes that together form the
-Order aggregate. Business methods on Order (``confirm``, ``cancel``)
+Order entity. Business methods on Order (``confirm``, ``cancel``)
 enforce status-transition invariants on the data the class holds;
 construction invariants are enforced directly in ``__init__`` because
 SQLModel ``table=True`` classes bypass pydantic's validation chain

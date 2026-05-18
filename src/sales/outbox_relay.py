@@ -3,7 +3,7 @@
 The outbox relay drains outbox_events to Redis Streams. For each
 unpublished event (published_at IS NULL):
 
-  1. XADD to "<prefix>.<aggregate_type_lowercase>"
+  1. XADD to "<prefix>.<entity_type_lowercase>"
   2. mark_published() on the event
   3. commit
 
@@ -26,7 +26,7 @@ import redis
 from sqlmodel import Session, select
 
 from sales.config import get_settings
-from sales.outbox import OutboxEvent
+from sales.models import OutboxEvent
 
 
 class RelayResult(StrEnum):
@@ -67,11 +67,11 @@ def _publish_event(
     event: OutboxEvent,
 ) -> RelayResult:
     settings = get_settings()
-    stream_name = f"{settings.outbox_stream_prefix}.{event.aggregate_type.lower()}"
+    stream_name = f"{settings.outbox_stream_prefix}.{event.entity_type.lower()}"
     entry = {
         "event_id": str(event.id),
         "event_type": event.event_type,
-        "aggregate_id": event.aggregate_id,
+        "entity_id": event.entity_id,
         "occurred_at": event.occurred_at.isoformat(),
         "payload": json.dumps(event.payload),
     }

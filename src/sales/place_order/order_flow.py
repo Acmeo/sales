@@ -13,7 +13,7 @@ place_order terminates in one of three states:
   Pending:        order=PENDING, reservations=PENDING,
                   payment=PENDING, no event emitted.
                   Function propagates the exception that broke the flow.
-                  The payment-handler process (see payment_handler.py)
+                  The payment-handler process (see pending_payment.py)
                   reconciles pending payments by calling the gateway with
                   the payment's idempotency key, applies the resulting
                   transition, and drives the order to a terminal state.
@@ -37,14 +37,19 @@ from sqlmodel import Session
 from sales.clients.catalog import fetch_availability, fetch_prices
 from sales.clients.identity import validate_session
 from sales.clients.payment_gateway import PaymentDeclined, authorize
-from sales.inventory_reservation import (
+from sales.models import (
     InventoryReservation,
+    Order,
+    OrderItem,
+    OrderStatus,
+    PaymentRecord,
+    PaymentStatus,
     ReservationStatus,
+    enqueue_event,
+    save_order,
+    save_payment,
     save_reservation,
 )
-from sales.order import Order, OrderItem, OrderStatus, save_order
-from sales.outbox import enqueue_event
-from sales.payment_record import PaymentRecord, PaymentStatus, save_payment
 from sales.pricing import CartItemInput, apply_pricing
 from sales.tax import compute_tax
 
@@ -218,8 +223,8 @@ def place_order(
         # original Decimal scale.
         enqueue_event(
             session,
-            aggregate_type="Order",
-            aggregate_id=str(order.id),
+            entity_type="Order",
+            entity_id=str(order.id),
             event_type="OrderConfirmed",
             payload={
                 "order_id": str(order.id),
@@ -266,8 +271,8 @@ def _compensate_declined_order(
     order.cancel()
     enqueue_event(
         session,
-        aggregate_type="Order",
-        aggregate_id=str(order.id),
+        entity_type="Order",
+        entity_id=str(order.id),
         event_type="OrderCancelled",
         payload={
             "order_id": str(order.id),

@@ -30,8 +30,7 @@ from sales.clients.payment_gateway import (
     PaymentGatewayProtocolError,
     PaymentGatewayUnavailable,
 )
-from sales.order import load_order_by_id
-from sales.payment_record import load_payment_for_order
+from sales.models import load_order_by_id, load_payment_for_order
 from sales.place_order import (
     CurrencyMismatch,
     InsufficientAvailability,

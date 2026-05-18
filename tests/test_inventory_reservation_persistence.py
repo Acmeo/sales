@@ -4,13 +4,13 @@ from uuid import uuid4
 
 from sqlmodel import Session
 
-from sales.inventory_reservation import (
+from sales.models.inventory_reservation import (
     InventoryReservation,
     load_reservation_by_id,
     load_reservations_for_order,
     save_reservation,
 )
-from sales.order import Order, save_order
+from sales.models.order import Order, save_order
 
 
 def test_save_and_load_reservation_roundtrip(session: Session) -> None:

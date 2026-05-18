@@ -32,13 +32,15 @@ from sales.clients.payment_gateway import (
     PaymentGatewayUnavailable,
     authorize,
 )
-from sales.inventory_reservation import (
+from sales.models import (
     InventoryReservation,
+    Order,
+    PaymentRecord,
+    PaymentStatus,
+    enqueue_event,
+    load_order_by_id,
     load_reservations_for_order,
 )
-from sales.order import Order, load_order_by_id
-from sales.outbox import enqueue_event
-from sales.payment_record import PaymentRecord, PaymentStatus
 
 
 class PaymentHandlerInvariantError(Exception):
@@ -144,8 +146,8 @@ def _apply_confirmation(
     order.confirm()
     enqueue_event(
         session,
-        aggregate_type="Order",
-        aggregate_id=str(order.id),
+        entity_type="Order",
+        entity_id=str(order.id),
         event_type="OrderConfirmed",
         payload={
             "order_id": str(order.id),
@@ -180,8 +182,8 @@ def _apply_cancellation(
     order.cancel()
     enqueue_event(
         session,
-        aggregate_type="Order",
-        aggregate_id=str(order.id),
+        entity_type="Order",
+        entity_id=str(order.id),
         event_type="OrderCancelled",
         payload={
             "order_id": str(order.id),

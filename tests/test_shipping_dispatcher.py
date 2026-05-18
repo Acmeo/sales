@@ -13,12 +13,12 @@ import respx
 from httpx import Response
 from sqlmodel import Session, select
 
-from sales.order import Order, OrderItem, OrderStatus
-from sales.outbox import OutboxEvent
-from sales.place_order import OrderRequestItem, place_order
-from sales.shipping_dispatcher import (
+from sales.models import Order, OrderItem, OrderStatus, OutboxEvent
+from sales.place_order import (
     DispatchResult,
+    OrderRequestItem,
     ShippingDispatcherInvariantError,
+    place_order,
     process_confirmed_order,
     process_pending_shipments_batch,
 )
@@ -122,8 +122,8 @@ def test_process_confirmed_order_with_carrier_success_arranges_shipping(
     assert len(events) == 1
     event = events[0]
     assert event.event_type == "ShippingArranged"
-    assert event.aggregate_type == "Order"
-    assert event.aggregate_id == str(order.id)
+    assert event.entity_type == "Order"
+    assert event.entity_id == str(order.id)
     payload = event.payload
     assert payload["order_id"] == str(order.id)
     assert payload["customer_id"] == "cust-1"
@@ -510,9 +510,7 @@ def test_full_lifecycle_from_place_order_to_shipped(
     assert db_order.shipping_tracking_number == "TRK-LIFECYCLE"
 
     # Outbox has both OrderConfirmed (from place_order) and ShippingArranged.
-    events = list(
-        session.exec(select(OutboxEvent).where(OutboxEvent.aggregate_id == str(order.id)))
-    )
+    events = list(session.exec(select(OutboxEvent).where(OutboxEvent.entity_id == str(order.id))))
     event_types = [e.event_type for e in events]
     assert "OrderConfirmed" in event_types
     assert "ShippingArranged" in event_types

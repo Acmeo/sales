@@ -1,7 +1,7 @@
 """Entry point for the outbox-relay process.
 
 Polls unpublished outbox events and XADDs them to Redis Streams, one
-stream per aggregate type. Owns the Redis client for the process'
+stream per entity type. Owns the Redis client for the process'
 lifetime.
 """
 

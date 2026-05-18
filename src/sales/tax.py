@@ -5,7 +5,7 @@ In this iteration the jurisdiction-to-rate lookup is a small static table
 embedded in the module; in a future iteration this could be replaced by
 an external source (database row, configuration service, third-party tax
 provider) without changing the function's signature. This module does
-not persist anything and does not consume domain aggregates: its inputs
+not persist anything and does not consume domain models: its inputs
 and outputs are plain primitives and ``frozen`` dataclasses.
 """
 

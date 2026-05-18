@@ -3,7 +3,7 @@ from uuid import UUID, uuid4
 
 from sqlmodel import Session
 
-from sales.order import (
+from sales.models.order import (
     Order,
     OrderItem,
     OrderStatus,

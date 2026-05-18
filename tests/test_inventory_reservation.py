@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from sales.inventory_reservation import (
+from sales.models.inventory_reservation import (
     InventoryReservation,
     InventoryReservationInvariantError,
     InventoryReservationStateError,

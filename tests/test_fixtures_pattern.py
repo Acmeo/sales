@@ -7,7 +7,7 @@ from uuid import UUID
 import pytest
 from sqlmodel import Session, select
 
-from sales.order import Order, OrderStatus
+from sales.models.order import Order, OrderStatus
 
 _TEST_ORDER_ID = "00000000-0000-0000-0000-000000000a01"
 _OTHER_ORDER_ID = "00000000-0000-0000-0000-000000000a02"

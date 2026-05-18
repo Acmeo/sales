@@ -16,10 +16,16 @@ from sales.clients.payment_gateway import (
     PaymentGatewayProtocolError,
     PaymentGatewayUnavailable,
 )
-from sales.inventory_reservation import InventoryReservation, ReservationStatus
-from sales.order import Order, OrderItem, OrderStatus
-from sales.outbox import OutboxEvent
-from sales.payment_record import PaymentRecord, PaymentStatus
+from sales.models import (
+    InventoryReservation,
+    Order,
+    OrderItem,
+    OrderStatus,
+    OutboxEvent,
+    PaymentRecord,
+    PaymentStatus,
+    ReservationStatus,
+)
 from sales.place_order import (
     CurrencyMismatch,
     InsufficientAvailability,
@@ -111,8 +117,8 @@ def test_place_order_single_item_happy_path(
     db_events = list(session.exec(select(OutboxEvent)))
     assert len(db_events) == 1
     assert db_events[0].event_type == "OrderConfirmed"
-    assert db_events[0].aggregate_type == "Order"
-    assert db_events[0].aggregate_id == str(order.id)
+    assert db_events[0].entity_type == "Order"
+    assert db_events[0].entity_id == str(order.id)
 
 
 def test_place_order_multi_item_happy_path(
@@ -259,8 +265,8 @@ def test_place_order_emits_outbox_event_with_correct_shape(
     assert len(events) == 1
     event = events[0]
     assert event.event_type == "OrderConfirmed"
-    assert event.aggregate_type == "Order"
-    assert event.aggregate_id == str(order.id)
+    assert event.entity_type == "Order"
+    assert event.entity_id == str(order.id)
 
     payload = event.payload
     assert payload["order_id"] == str(order.id)
@@ -498,8 +504,8 @@ def test_place_order_payment_declined_compensates_and_reraises(
     assert len(db_events) == 1
     event = db_events[0]
     assert event.event_type == "OrderCancelled"
-    assert event.aggregate_type == "Order"
-    assert event.aggregate_id == str(db_orders[0].id)
+    assert event.entity_type == "Order"
+    assert event.entity_id == str(db_orders[0].id)
 
 
 def test_order_cancelled_event_payload_shape(

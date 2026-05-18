@@ -1,4 +1,4 @@
-"""InventoryReservation aggregate for the Sales totality.
+"""InventoryReservation model for the Sales totality.
 
 Represents the temporary hold on stock items associated with an Order
 while the Order is in PENDING. A reservation starts in PENDING and

@@ -11,7 +11,7 @@ import pytest
 import redis
 from sqlmodel import Session, select
 
-from sales.outbox import OutboxEvent, enqueue_event
+from sales.models import OutboxEvent, enqueue_event
 from sales.outbox_relay import RelayResult, publish_pending_events
 from sales.place_order import OrderRequestItem, place_order
 
@@ -22,16 +22,16 @@ def enqueue(
 ) -> Callable[..., OutboxEvent]:
     def _enqueue(
         *,
-        aggregate_type: str = "Order",
-        aggregate_id: str = "agg-1",
+        entity_type: str = "Order",
+        entity_id: str = "agg-1",
         event_type: str = "OrderConfirmed",
         payload: dict[str, Any] | None = None,
         occurred_at: datetime | None = None,
     ) -> OutboxEvent:
         event = enqueue_event(
             session,
-            aggregate_type=aggregate_type,
-            aggregate_id=aggregate_id,
+            entity_type=entity_type,
+            entity_id=entity_id,
             event_type=event_type,
             payload=payload if payload is not None else {"k": "v"},
         )
@@ -57,9 +57,9 @@ def test_publish_pending_events_processes_all_pending(
     redis_client: fakeredis.FakeRedis,
     enqueue: Callable[..., OutboxEvent],
 ) -> None:
-    enqueue(aggregate_id="agg-1")
-    enqueue(aggregate_id="agg-2")
-    enqueue(aggregate_id="agg-3")
+    enqueue(entity_id="agg-1")
+    enqueue(entity_id="agg-2")
+    enqueue(entity_id="agg-3")
     session.commit()
 
     results = publish_pending_events(session, redis_client)
@@ -73,15 +73,15 @@ def test_publish_pending_events_processes_all_pending(
     assert redis_client.xlen("sales-test.order") == 3
 
 
-def test_publish_pending_events_uses_per_aggregate_type_stream(
+def test_publish_pending_events_uses_per_entity_type_stream(
     http_client_settings: None,
     session: Session,
     redis_client: fakeredis.FakeRedis,
     enqueue: Callable[..., OutboxEvent],
 ) -> None:
-    enqueue(aggregate_type="Order", aggregate_id="o-1")
-    enqueue(aggregate_type="Order", aggregate_id="o-2")
-    enqueue(aggregate_type="Refund", aggregate_id="r-1")
+    enqueue(entity_type="Order", entity_id="o-1")
+    enqueue(entity_type="Order", entity_id="o-2")
+    enqueue(entity_type="Refund", entity_id="r-1")
     session.commit()
 
     publish_pending_events(session, redis_client)
@@ -98,7 +98,7 @@ def test_published_event_entry_has_expected_fields(
     xrange_all: Callable[[fakeredis.FakeRedis, str], list[tuple[bytes, dict[bytes, bytes]]]],
 ) -> None:
     payload = {"order_id": "abc", "total": "121.00"}
-    event = enqueue(payload=payload, event_type="OrderConfirmed", aggregate_id="agg-x")
+    event = enqueue(payload=payload, event_type="OrderConfirmed", entity_id="agg-x")
     session.commit()
 
     publish_pending_events(session, redis_client)
@@ -109,7 +109,7 @@ def test_published_event_entry_has_expected_fields(
     decoded = {k.decode(): v.decode() for k, v in fields.items()}
     assert decoded["event_id"] == str(event.id)
     assert decoded["event_type"] == "OrderConfirmed"
-    assert decoded["aggregate_id"] == "agg-x"
+    assert decoded["entity_id"] == "agg-x"
     assert json.loads(decoded["payload"]) == payload
     # occurred_at must round-trip through ISO 8601. Tz preservation depends
     # on the storage column; SQLite strips tz on read, Postgres preserves it.
@@ -143,7 +143,7 @@ def test_publish_pending_events_respects_batch_size(
     enqueue: Callable[..., OutboxEvent],
 ) -> None:
     for i in range(5):
-        enqueue(aggregate_id=f"agg-{i}")
+        enqueue(entity_id=f"agg-{i}")
     session.commit()
 
     results = publish_pending_events(session, redis_client, batch_size=2)
@@ -175,9 +175,9 @@ def test_publish_pending_events_ignores_already_published(
     redis_client: fakeredis.FakeRedis,
     enqueue: Callable[..., OutboxEvent],
 ) -> None:
-    e1 = enqueue(aggregate_id="a")
-    e2 = enqueue(aggregate_id="b")
-    enqueue(aggregate_id="c")
+    e1 = enqueue(entity_id="a")
+    e2 = enqueue(entity_id="b")
+    enqueue(entity_id="c")
     e1.mark_published()
     e2.mark_published()
     session.commit()
@@ -196,16 +196,16 @@ def test_publish_pending_events_processes_in_occurred_at_order(
     xrange_all: Callable[[fakeredis.FakeRedis, str], list[tuple[bytes, dict[bytes, bytes]]]],
 ) -> None:
     base = datetime.now(UTC)
-    enqueue(aggregate_id="middle", occurred_at=base + timedelta(seconds=10))
-    enqueue(aggregate_id="oldest", occurred_at=base)
-    enqueue(aggregate_id="newest", occurred_at=base + timedelta(seconds=20))
+    enqueue(entity_id="middle", occurred_at=base + timedelta(seconds=10))
+    enqueue(entity_id="oldest", occurred_at=base)
+    enqueue(entity_id="newest", occurred_at=base + timedelta(seconds=20))
     session.commit()
 
     publish_pending_events(session, redis_client)
 
     entries = xrange_all(redis_client, "sales-test.order")
-    aggregate_ids = [f[b"aggregate_id"].decode() for _, f in entries]
-    assert aggregate_ids == ["oldest", "middle", "newest"]
+    entity_ids = [f[b"entity_id"].decode() for _, f in entries]
+    assert entity_ids == ["oldest", "middle", "newest"]
 
 
 def test_publish_event_redis_failure_records_failure_and_keeps_unpublished(

@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from sales.payment_record import (
+from sales.models.payment_record import (
     PaymentRecord,
     PaymentRecordInvariantError,
     PaymentRecordStateError,

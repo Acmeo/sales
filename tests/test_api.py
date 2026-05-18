@@ -12,8 +12,7 @@ from httpx import Response
 from sqlmodel import Session, select
 
 from sales.api import create_app, get_session
-from sales.order import Order, OrderStatus
-from sales.payment_record import PaymentRecord, PaymentStatus
+from sales.models import Order, OrderStatus, PaymentRecord, PaymentStatus
 
 
 @pytest.fixture

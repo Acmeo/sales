@@ -3,8 +3,8 @@ from uuid import uuid4
 
 from sqlmodel import Session
 
-from sales.order import Order, save_order
-from sales.payment_record import (
+from sales.models.order import Order, save_order
+from sales.models.payment_record import (
     PaymentRecord,
     PaymentStatus,
     load_payment_by_id,

@@ -28,8 +28,7 @@ from sales.clients.shipping_carrier import (
     ShippingCarrierUnavailable,
     arrange_shipment,
 )
-from sales.order import Order, OrderStatus
-from sales.outbox import enqueue_event
+from sales.models import Order, OrderStatus, enqueue_event
 
 
 class ShippingDispatcherInvariantError(Exception):
@@ -73,8 +72,8 @@ def process_confirmed_order(session: Session, order: Order) -> DispatchResult:
     order.arrange_shipping(shipment.tracking_number)
     enqueue_event(
         session,
-        aggregate_type="Order",
-        aggregate_id=str(order.id),
+        entity_type="Order",
+        entity_id=str(order.id),
         event_type="ShippingArranged",
         payload={
             "order_id": str(order.id),

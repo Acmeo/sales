@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from sales.order import Order, OrderInvariantError, OrderItem, OrderStateError, OrderStatus
+from sales.models.order import Order, OrderInvariantError, OrderItem, OrderStateError, OrderStatus
 
 
 def test_order_is_pending_and_timestamped_on_creation() -> None:

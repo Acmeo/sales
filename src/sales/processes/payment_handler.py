@@ -16,7 +16,7 @@ from sqlmodel import Session
 
 from sales.config import get_settings
 from sales.db import create_engine_from_settings, make_session_factory
-from sales.payment_handler import process_pending_payments_batch
+from sales.place_order.pending_payment import process_pending_payments_batch
 from sales.polling import run_polling_loop
 
 

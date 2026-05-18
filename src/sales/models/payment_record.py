@@ -1,4 +1,4 @@
-"""PaymentRecord aggregate for the Sales totality.
+"""PaymentRecord model for the Sales totality.
 
 Represents the record of a payment attempt against the external Payment
 Gateway for a given Order. A record starts in PENDING when the charge

@@ -4,7 +4,7 @@ from uuid import UUID
 import pytest
 from sqlmodel import Session
 
-from sales.outbox import (
+from sales.models.outbox import (
     OutboxEvent,
     OutboxInvariantError,
     OutboxStateError,
@@ -14,21 +14,21 @@ from sales.outbox import (
 )
 
 
-def test_empty_aggregate_type_raises() -> None:
+def test_empty_entity_type_raises() -> None:
     with pytest.raises(OutboxInvariantError):
         OutboxEvent(
-            aggregate_type="",
-            aggregate_id="1",
+            entity_type="",
+            entity_id="1",
             event_type="OrderConfirmed",
             payload={"foo": "bar"},
         )
 
 
-def test_empty_aggregate_id_raises() -> None:
+def test_empty_entity_id_raises() -> None:
     with pytest.raises(OutboxInvariantError):
         OutboxEvent(
-            aggregate_type="order",
-            aggregate_id="",
+            entity_type="order",
+            entity_id="",
             event_type="OrderConfirmed",
             payload={"foo": "bar"},
         )
@@ -37,8 +37,8 @@ def test_empty_aggregate_id_raises() -> None:
 def test_empty_event_type_raises() -> None:
     with pytest.raises(OutboxInvariantError):
         OutboxEvent(
-            aggregate_type="order",
-            aggregate_id="1",
+            entity_type="order",
+            entity_id="1",
             event_type="",
             payload={"foo": "bar"},
         )
@@ -47,8 +47,8 @@ def test_empty_event_type_raises() -> None:
 def test_non_dict_payload_raises() -> None:
     with pytest.raises(OutboxInvariantError):
         OutboxEvent(
-            aggregate_type="order",
-            aggregate_id="1",
+            entity_type="order",
+            entity_id="1",
             event_type="OrderConfirmed",
             payload=["not", "a", "dict"],  # type: ignore[arg-type]
         )
@@ -57,8 +57,8 @@ def test_non_dict_payload_raises() -> None:
 def test_naive_occurred_at_raises() -> None:
     with pytest.raises(OutboxInvariantError):
         OutboxEvent(
-            aggregate_type="order",
-            aggregate_id="1",
+            entity_type="order",
+            entity_id="1",
             event_type="OrderConfirmed",
             payload={"foo": "bar"},
             occurred_at=datetime(2026, 5, 17, 12, 0, 0),
@@ -68,8 +68,8 @@ def test_naive_occurred_at_raises() -> None:
 def test_default_occurred_at_is_now_utc() -> None:
     before = datetime.now(UTC)
     event = OutboxEvent(
-        aggregate_type="order",
-        aggregate_id="1",
+        entity_type="order",
+        entity_id="1",
         event_type="OrderConfirmed",
         payload={"foo": "bar"},
     )
@@ -81,8 +81,8 @@ def test_default_occurred_at_is_now_utc() -> None:
 def test_explicit_occurred_at_is_respected() -> None:
     ts = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
     event = OutboxEvent(
-        aggregate_type="order",
-        aggregate_id="1",
+        entity_type="order",
+        entity_id="1",
         event_type="OrderConfirmed",
         payload={"foo": "bar"},
         occurred_at=ts,
@@ -92,8 +92,8 @@ def test_explicit_occurred_at_is_respected() -> None:
 
 def test_mark_published_sets_timestamp_and_clears_last_error() -> None:
     event = OutboxEvent(
-        aggregate_type="order",
-        aggregate_id="1",
+        entity_type="order",
+        entity_id="1",
         event_type="OrderConfirmed",
         payload={"foo": "bar"},
     )
@@ -111,8 +111,8 @@ def test_mark_published_sets_timestamp_and_clears_last_error() -> None:
 
 def test_mark_published_on_already_published_raises() -> None:
     event = OutboxEvent(
-        aggregate_type="order",
-        aggregate_id="1",
+        entity_type="order",
+        entity_id="1",
         event_type="OrderConfirmed",
         payload={"foo": "bar"},
     )
@@ -123,8 +123,8 @@ def test_mark_published_on_already_published_raises() -> None:
 
 def test_record_failure_increments_attempts_and_stores_error() -> None:
     event = OutboxEvent(
-        aggregate_type="order",
-        aggregate_id="1",
+        entity_type="order",
+        entity_id="1",
         event_type="OrderConfirmed",
         payload={"foo": "bar"},
     )
@@ -137,8 +137,8 @@ def test_record_failure_increments_attempts_and_stores_error() -> None:
 
 def test_record_failure_on_published_raises() -> None:
     event = OutboxEvent(
-        aggregate_type="order",
-        aggregate_id="1",
+        entity_type="order",
+        entity_id="1",
         event_type="OrderConfirmed",
         payload={"foo": "bar"},
     )
@@ -149,8 +149,8 @@ def test_record_failure_on_published_raises() -> None:
 
 def test_record_failure_with_empty_message_raises() -> None:
     event = OutboxEvent(
-        aggregate_type="order",
-        aggregate_id="1",
+        entity_type="order",
+        entity_id="1",
         event_type="OrderConfirmed",
         payload={"foo": "bar"},
     )
@@ -161,15 +161,15 @@ def test_record_failure_with_empty_message_raises() -> None:
 def test_enqueue_event_persists_with_assigned_id(session: Session) -> None:
     event = enqueue_event(
         session,
-        aggregate_type="order",
-        aggregate_id="42",
+        entity_type="order",
+        entity_id="42",
         event_type="OrderConfirmed",
         payload={"order_id": 42, "total": "10.00"},
     )
     session.commit()
 
     assert isinstance(event.id, UUID)
-    assert event.aggregate_id == "42"
+    assert event.entity_id == "42"
     assert event.event_type == "OrderConfirmed"
 
 
@@ -186,8 +186,8 @@ def test_payload_roundtrip_preserves_nested_types(session: Session) -> None:
     }
     event = enqueue_event(
         session,
-        aggregate_type="order",
-        aggregate_id="1",
+        entity_type="order",
+        entity_id="1",
         event_type="OrderConfirmed",
         payload=payload,
     )
@@ -210,8 +210,8 @@ def test_load_unpublished_events_returns_only_unpublished_ordered(session: Sessi
     base = datetime(2026, 5, 17, 12, 0, 0, tzinfo=UTC)
     e_middle = enqueue_event(
         session,
-        aggregate_type="order",
-        aggregate_id="1",
+        entity_type="order",
+        entity_id="1",
         event_type="OrderConfirmed",
         payload={"n": 1},
     )
@@ -219,8 +219,8 @@ def test_load_unpublished_events_returns_only_unpublished_ordered(session: Sessi
 
     e_first = enqueue_event(
         session,
-        aggregate_type="order",
-        aggregate_id="2",
+        entity_type="order",
+        entity_id="2",
         event_type="OrderConfirmed",
         payload={"n": 2},
     )
@@ -228,8 +228,8 @@ def test_load_unpublished_events_returns_only_unpublished_ordered(session: Sessi
 
     e_last = enqueue_event(
         session,
-        aggregate_type="order",
-        aggregate_id="3",
+        entity_type="order",
+        entity_id="3",
         event_type="OrderConfirmed",
         payload={"n": 3},
     )
@@ -240,7 +240,7 @@ def test_load_unpublished_events_returns_only_unpublished_ordered(session: Sessi
 
     unpublished = load_unpublished_events(session)
 
-    assert [e.aggregate_id for e in unpublished] == ["1", "3"]
+    assert [e.entity_id for e in unpublished] == ["1", "3"]
     assert all(e.published_at is None for e in unpublished)
 
 
@@ -249,22 +249,22 @@ def test_count_unpublished_events(session: Session) -> None:
 
     e1 = enqueue_event(
         session,
-        aggregate_type="order",
-        aggregate_id="1",
+        entity_type="order",
+        entity_id="1",
         event_type="OrderConfirmed",
         payload={},
     )
     enqueue_event(
         session,
-        aggregate_type="order",
-        aggregate_id="2",
+        entity_type="order",
+        entity_id="2",
         event_type="OrderConfirmed",
         payload={},
     )
     enqueue_event(
         session,
-        aggregate_type="order",
-        aggregate_id="3",
+        entity_type="order",
+        entity_id="3",
         event_type="OrderConfirmed",
         payload={},
     )

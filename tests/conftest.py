@@ -16,15 +16,12 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
 # Import model modules so SQLModel.metadata is populated before create_all.
-import sales.inventory_reservation  # noqa: F401
-import sales.order  # noqa: F401
-import sales.outbox  # noqa: F401
-import sales.payment_record  # noqa: F401
+import sales.models.inventory_reservation  # noqa: F401
+import sales.models.order  # noqa: F401
+import sales.models.outbox  # noqa: F401
+import sales.models.payment_record  # noqa: F401
 from sales.config import get_settings
-from sales.inventory_reservation import InventoryReservation
-from sales.order import Order, OrderItem
-from sales.outbox import OutboxEvent
-from sales.payment_record import PaymentRecord
+from sales.models import InventoryReservation, Order, OrderItem, OutboxEvent, PaymentRecord
 
 _TESTS_DATA = Path(__file__).parent / "data"
 
@@ -123,9 +120,9 @@ def merge_by_pk(
 
 
 def build_entity[E: SQLModel](cls: type[E], row: dict[str, Any]) -> E:
-    """Construct an aggregate, coercing each value to its annotated type.
+    """Construct a model instance, coercing each value to its annotated type.
 
-    The aggregate ``__init__`` invariants run during construction.
+    The model ``__init__`` invariants run during construction.
     """
     typed: dict[str, Any] = {}
     for name, field in cls.model_fields.items():

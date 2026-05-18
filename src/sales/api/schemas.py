@@ -13,7 +13,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from sales.order import Order, OrderStatus
+from sales.models import Order, OrderStatus
 
 
 class OrderItemRequest(BaseModel):

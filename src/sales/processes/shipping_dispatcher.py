@@ -16,8 +16,8 @@ from sqlmodel import Session
 
 from sales.config import get_settings
 from sales.db import create_engine_from_settings, make_session_factory
+from sales.place_order.shipping import process_pending_shipments_batch
 from sales.polling import run_polling_loop
-from sales.shipping_dispatcher import process_pending_shipments_batch
 
 
 def main() -> int:
