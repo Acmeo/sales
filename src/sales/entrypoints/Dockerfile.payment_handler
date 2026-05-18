@@ -1,0 +1,12 @@
+# payment-handler process: polls PENDING payments and reconciles with the gateway.
+#
+# Build (from repo root):
+#   pants package src/sales/entrypoints:payment_handler_pex
+#   docker build -t payment-handler:latest -f src/sales/entrypoints/Dockerfile.payment_handler .
+FROM python:3.12-slim
+
+WORKDIR /app
+
+COPY dist/src.sales.entrypoints/payment_handler_pex.pex /app/app.pex
+
+ENTRYPOINT ["/app/app.pex"]

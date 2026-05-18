@@ -1,0 +1,13 @@
+# shipping-dispatcher process: polls CONFIRMED orders without shipping arranged
+# and asks the external carrier to arrange shipping.
+#
+# Build (from repo root):
+#   pants package src/sales/entrypoints:shipping_dispatcher_pex
+#   docker build -t shipping-dispatcher:latest -f src/sales/entrypoints/Dockerfile.shipping_dispatcher .
+FROM python:3.12-slim
+
+WORKDIR /app
+
+COPY dist/src.sales.entrypoints/shipping_dispatcher_pex.pex /app/app.pex
+
+ENTRYPOINT ["/app/app.pex"]

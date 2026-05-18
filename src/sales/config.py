@@ -21,6 +21,15 @@ class Settings(BaseSettings):
     redis_url: str
     outbox_stream_prefix: str = "sales"
 
+    sales_api_host: str = "0.0.0.0"  # noqa: S104  bind-all in container
+    sales_api_port: int = 8000
+    payment_handler_poll_interval_seconds: float = 5.0
+    payment_handler_batch_size: int = 10
+    outbox_relay_poll_interval_seconds: float = 1.0
+    outbox_relay_batch_size: int = 100
+    shipping_dispatcher_poll_interval_seconds: float = 5.0
+    shipping_dispatcher_batch_size: int = 10
+
 
 @lru_cache
 def get_settings() -> Settings:

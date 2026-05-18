@@ -28,6 +28,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
 from sqlmodel import Session
 
 from sales.catalog_client import CatalogUnavailable
@@ -243,6 +244,25 @@ def get_order(order_id: UUID, session: SessionDep) -> OrderResponse:
     payment = load_payment_for_order(session, order.id)
     currency = payment.currency if payment else ""
     return OrderResponse.from_order(order, currency=currency)
+
+
+# --- Healthchecks ---
+
+
+@router.get("/health")
+def health() -> dict[str, str]:
+    """Liveness probe. Returns 200 if the process is running."""
+    return {"status": "ok"}
+
+
+@router.get("/ready")
+def ready(session: SessionDep) -> dict[str, str]:
+    """Readiness probe. Returns 200 if the DB responds to a trivial query."""
+    try:
+        session.exec(text("SELECT 1"))  # type: ignore[call-overload]
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="database not ready") from exc
+    return {"status": "ready"}
 
 
 # --- App factory ---

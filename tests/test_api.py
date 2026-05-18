@@ -421,3 +421,18 @@ def test_post_order_with_zero_quantity_returns_422(client: TestClient) -> None:
         },
     )
     assert response.status_code == 422
+
+
+# --- Healthchecks ---
+
+
+def test_get_health_returns_200(client: TestClient) -> None:
+    response = client.get("/v1/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_get_ready_returns_200_when_db_is_up(client: TestClient) -> None:
+    response = client.get("/v1/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready"}
