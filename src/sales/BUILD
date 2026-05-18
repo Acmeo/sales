@@ -8,5 +8,6 @@ python_sources(
         "3rdparty/python:reqs#pydantic-settings",
         "3rdparty/python:reqs#psycopg",
         "3rdparty/python:reqs#alembic",
+        "3rdparty/python:reqs#redis",
     ],
 )

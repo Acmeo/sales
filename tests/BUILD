@@ -15,6 +15,7 @@ python_test_utils(
     dependencies=[
         "src/sales:sales",
         "3rdparty/python:dev#pytest",
+        "3rdparty/python:dev#fakeredis",
         "3rdparty/python:reqs#sqlmodel",
         "tests/data:data",
     ],

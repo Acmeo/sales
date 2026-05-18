@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+import fakeredis
 import pytest
 from pydantic import TypeAdapter
 from sqlalchemy import event
@@ -95,9 +96,21 @@ def http_client_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("SALES_IDENTITY_TIMEOUT_SECONDS", "1.0")
     monkeypatch.setenv("SALES_PAYMENT_GATEWAY_BASE_URL", "http://payments.test")
     monkeypatch.setenv("SALES_PAYMENT_GATEWAY_TIMEOUT_SECONDS", "1.0")
+    monkeypatch.setenv("SALES_REDIS_URL", "redis://localhost:6379/0")
+    monkeypatch.setenv("SALES_OUTBOX_STREAM_PREFIX", "sales-test")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture
+def redis_client() -> Iterator[fakeredis.FakeRedis]:
+    client = fakeredis.FakeRedis(decode_responses=False)
+    try:
+        yield client
+    finally:
+        client.flushall()
+        client.close()
 
 
 @pytest.fixture
