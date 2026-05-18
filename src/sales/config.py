@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     identity_timeout_seconds: float = 5.0
     payment_gateway_base_url: str
     payment_gateway_timeout_seconds: float = 10.0
+    shipping_carrier_base_url: str
+    shipping_carrier_timeout_seconds: float = 10.0
 
     redis_url: str
     outbox_stream_prefix: str = "sales"

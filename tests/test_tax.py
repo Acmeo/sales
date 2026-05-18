@@ -1,7 +1,6 @@
 from decimal import Decimal
 
 import pytest
-
 from sales.tax import TaxBreakdown, TaxInputError, compute_tax
 
 

@@ -101,6 +101,8 @@ def http_client_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("SALES_IDENTITY_TIMEOUT_SECONDS", "1.0")
     monkeypatch.setenv("SALES_PAYMENT_GATEWAY_BASE_URL", "http://payments.test")
     monkeypatch.setenv("SALES_PAYMENT_GATEWAY_TIMEOUT_SECONDS", "1.0")
+    monkeypatch.setenv("SALES_SHIPPING_CARRIER_BASE_URL", "http://shipping.test")
+    monkeypatch.setenv("SALES_SHIPPING_CARRIER_TIMEOUT_SECONDS", "1.0")
     monkeypatch.setenv("SALES_REDIS_URL", "redis://localhost:6379/0")
     monkeypatch.setenv("SALES_OUTBOX_STREAM_PREFIX", "sales-test")
     get_settings.cache_clear()

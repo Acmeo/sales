@@ -75,6 +75,8 @@ class Order(SQLModel, table=True):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     confirmed_at: datetime | None = None
     cancelled_at: datetime | None = None
+    shipping_arranged_at: datetime | None = None
+    shipping_tracking_number: str | None = Field(default=None, max_length=128)
 
     items: list["OrderItem"] = Relationship(
         back_populates="order",
@@ -102,6 +104,20 @@ class Order(SQLModel, table=True):
             raise OrderStateError("Order is already cancelled")
         self.status = OrderStatus.CANCELLED
         self.cancelled_at = datetime.now(UTC)
+
+    def arrange_shipping(self, tracking_number: str) -> None:
+        if self.status != OrderStatus.CONFIRMED:
+            raise OrderStateError(
+                f"cannot arrange shipping for order in status {self.status.value}"
+            )
+        if self.shipping_arranged_at is not None:
+            raise OrderStateError(
+                f"order {self.id} already has shipping arranged at {self.shipping_arranged_at}"
+            )
+        if not (isinstance(tracking_number, str) and tracking_number.strip()):
+            raise OrderInvariantError("tracking_number must not be empty")
+        self.shipping_arranged_at = datetime.now(UTC)
+        self.shipping_tracking_number = tracking_number
 
 
 def save_order(session: Session, order: Order) -> None:
