@@ -160,6 +160,7 @@ def place_order(
         order_id=order.id,
         amount=order.total,
         currency=currency,
+        payment_method_token=payment_method_token,
         status=PaymentStatus.PENDING,
         created_at=now,
     )

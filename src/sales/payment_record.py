@@ -42,6 +42,9 @@ class PaymentRecord(SQLModel, table=True):
     order_id: UUID = Field(foreign_key="orders.id", index=True)
     amount: Decimal
     currency: str
+    # TODO production: payment_method_token should be encrypted at rest.
+    # The reference implementation stores it as plain text.
+    payment_method_token: str = Field(max_length=128)
     status: PaymentStatus = Field(default=PaymentStatus.PENDING)
     gateway_reference: str | None = None
     failure_reason: str | None = None
@@ -57,6 +60,9 @@ class PaymentRecord(SQLModel, table=True):
         currency = data.get("currency", "")
         if not (isinstance(currency, str) and len(currency) == 3 and currency.isupper()):
             raise PaymentRecordInvariantError("currency must be a 3-letter uppercase ISO 4217 code")
+        token = data.get("payment_method_token", "")
+        if not (isinstance(token, str) and token.strip()):
+            raise PaymentRecordInvariantError("payment_method_token must be non-empty")
         super().__init__(**data)
 
     def authorize(self, gateway_reference: str) -> None:

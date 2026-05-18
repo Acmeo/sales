@@ -28,7 +28,12 @@ def test_save_and_load_payment_roundtrip(session: Session) -> None:
     session.commit()
     assert order.id is not None
 
-    payment = PaymentRecord(order_id=order.id, amount=Decimal("10.00"), currency="USD")
+    payment = PaymentRecord(
+        order_id=order.id,
+        amount=Decimal("10.00"),
+        currency="USD",
+        payment_method_token="pm-tok",
+    )
     save_payment(session, payment)
     session.commit()
     assert payment.id is not None
@@ -61,7 +66,12 @@ def test_load_payment_for_order_returns_payment_when_present(session: Session) -
     session.commit()
     assert order.id is not None
 
-    payment = PaymentRecord(order_id=order.id, amount=Decimal("25.00"), currency="EUR")
+    payment = PaymentRecord(
+        order_id=order.id,
+        amount=Decimal("25.00"),
+        currency="EUR",
+        payment_method_token="pm-tok",
+    )
     save_payment(session, payment)
     session.commit()
 
