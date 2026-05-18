@@ -26,11 +26,11 @@ from enum import StrEnum
 
 from sqlmodel import Session, select
 
-from sales.clients import payment_gateway as payment_gateway_client
 from sales.clients.payment_gateway import (
     PaymentDeclined,
     PaymentGatewayProtocolError,
     PaymentGatewayUnavailable,
+    authorize,
 )
 from sales.inventory_reservation import (
     InventoryReservation,
@@ -78,7 +78,7 @@ def process_pending_payment(session: Session, payment: PaymentRecord) -> Process
         )
 
     try:
-        authorization = payment_gateway_client.authorize(
+        authorization = authorize(
             amount=payment.amount,
             currency=payment.currency,
             payment_method_token=payment.payment_method_token,

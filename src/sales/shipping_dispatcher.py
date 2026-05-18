@@ -22,11 +22,11 @@ from enum import StrEnum
 
 from sqlmodel import Session, select
 
-from sales.clients import shipping_carrier as shipping_carrier_client
 from sales.clients.shipping_carrier import (
     ShipmentItem,
     ShippingCarrierProtocolError,
     ShippingCarrierUnavailable,
+    arrange_shipment,
 )
 from sales.order import Order, OrderStatus
 from sales.outbox import enqueue_event
@@ -62,7 +62,7 @@ def process_confirmed_order(session: Session, order: Order) -> DispatchResult:
     ]
 
     try:
-        shipment = shipping_carrier_client.arrange_shipment(
+        shipment = arrange_shipment(
             order_id=order.id,
             customer_id=order.customer_id,
             items=shipment_items,

@@ -1,48 +1,59 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import Any
 from unittest.mock import MagicMock
 
+import pytest
 from sqlmodel import Session
 
 from sales.polling import run_polling_loop
 
 
-class _SessionFactory:
+@pytest.fixture
+def session_factory() -> object:
     """Test double that yields a fresh MagicMock per call and tracks enter/exit."""
 
-    def __init__(self) -> None:
-        self.sessions: list[MagicMock] = []
-        self.enter_count = 0
-        self.exit_count = 0
+    class _SessionFactory:
+        def __init__(self) -> None:
+            self.sessions: list[MagicMock] = []
+            self.enter_count = 0
+            self.exit_count = 0
 
-    @contextmanager
-    def __call__(self) -> Iterator[Session]:
-        session = MagicMock(spec=Session)
-        self.sessions.append(session)
-        self.enter_count += 1
-        try:
-            yield session
-        finally:
-            self.exit_count += 1
+        @contextmanager
+        def __call__(self) -> Iterator[Session]:
+            session = MagicMock(spec=Session)
+            self.sessions.append(session)
+            self.enter_count += 1
+            try:
+                yield session
+            finally:
+                self.exit_count += 1
 
-
-def _stop_after(n: int) -> tuple[list[int], Any]:
-    """Returns (counter_list, should_stop_callable) that stops after n calls to work_fn."""
-    counter = [0]
-
-    def should_stop() -> bool:
-        return counter[0] >= n
-
-    return counter, should_stop
+    return _SessionFactory()
 
 
-def test_polling_loop_calls_work_fn_until_should_stop_returns_true() -> None:
-    factory = _SessionFactory()
-    counter, should_stop = _stop_after(3)
+@pytest.fixture
+def stop_after() -> Callable[[int], tuple[list[int], Callable[[], bool]]]:
+    """Return a factory that builds a (counter, should_stop) pair stopping after n calls."""
+
+    def _make(n: int) -> tuple[list[int], Callable[[], bool]]:
+        counter = [0]
+
+        def should_stop() -> bool:
+            return counter[0] >= n
+
+        return counter, should_stop
+
+    return _make
+
+
+def test_polling_loop_calls_work_fn_until_should_stop_returns_true(
+    session_factory: object,
+    stop_after: Callable[[int], tuple[list[int], Callable[[], bool]]],
+) -> None:
+    counter, should_stop = stop_after(3)
 
     def work_fn(session: Session) -> None:
         counter[0] += 1
@@ -50,18 +61,19 @@ def test_polling_loop_calls_work_fn_until_should_stop_returns_true() -> None:
     run_polling_loop(
         name="test",
         work_fn=work_fn,
-        session_scope_factory=factory,
+        session_scope_factory=session_factory,  # type: ignore[arg-type]
         poll_interval_seconds=0.001,
         should_stop=should_stop,
     )
 
     assert counter[0] == 3
-    assert factory.enter_count == 3
-    assert factory.exit_count == 3
+    assert session_factory.enter_count == 3  # type: ignore[attr-defined]
+    assert session_factory.exit_count == 3  # type: ignore[attr-defined]
 
 
-def test_polling_loop_returns_immediately_if_should_stop_is_true_at_start() -> None:
-    factory = _SessionFactory()
+def test_polling_loop_returns_immediately_if_should_stop_is_true_at_start(
+    session_factory: object,
+) -> None:
     call_count = [0]
 
     def work_fn(session: Session) -> None:
@@ -70,17 +82,18 @@ def test_polling_loop_returns_immediately_if_should_stop_is_true_at_start() -> N
     run_polling_loop(
         name="test",
         work_fn=work_fn,
-        session_scope_factory=factory,
+        session_scope_factory=session_factory,  # type: ignore[arg-type]
         poll_interval_seconds=0.001,
         should_stop=lambda: True,
     )
 
     assert call_count[0] == 0
-    assert factory.enter_count == 0
+    assert session_factory.enter_count == 0  # type: ignore[attr-defined]
 
 
-def test_polling_loop_continues_after_work_fn_exception() -> None:
-    factory = _SessionFactory()
+def test_polling_loop_continues_after_work_fn_exception(
+    session_factory: object,
+) -> None:
     counter = [0]
 
     def work_fn(session: Session) -> None:
@@ -94,20 +107,22 @@ def test_polling_loop_continues_after_work_fn_exception() -> None:
     run_polling_loop(
         name="test",
         work_fn=work_fn,
-        session_scope_factory=factory,
+        session_scope_factory=session_factory,  # type: ignore[arg-type]
         poll_interval_seconds=0.001,
         should_stop=should_stop,
     )
 
     assert counter[0] == 2
-    assert factory.enter_count == 2
-    assert factory.exit_count == 2
+    assert session_factory.enter_count == 2  # type: ignore[attr-defined]
+    assert session_factory.exit_count == 2  # type: ignore[attr-defined]
 
 
-def test_polling_loop_passes_fresh_session_per_iteration() -> None:
-    factory = _SessionFactory()
+def test_polling_loop_passes_fresh_session_per_iteration(
+    session_factory: object,
+    stop_after: Callable[[int], tuple[list[int], Callable[[], bool]]],
+) -> None:
     seen_sessions: list[Session] = []
-    counter, should_stop = _stop_after(3)
+    counter, should_stop = stop_after(3)
 
     def work_fn(session: Session) -> None:
         seen_sessions.append(session)
@@ -116,7 +131,7 @@ def test_polling_loop_passes_fresh_session_per_iteration() -> None:
     run_polling_loop(
         name="test",
         work_fn=work_fn,
-        session_scope_factory=factory,
+        session_scope_factory=session_factory,  # type: ignore[arg-type]
         poll_interval_seconds=0.001,
         should_stop=should_stop,
     )
@@ -126,9 +141,11 @@ def test_polling_loop_passes_fresh_session_per_iteration() -> None:
     assert len({id(s) for s in seen_sessions}) == 3
 
 
-def test_polling_loop_respects_poll_interval() -> None:
-    factory = _SessionFactory()
-    counter, should_stop = _stop_after(3)
+def test_polling_loop_respects_poll_interval(
+    session_factory: object,
+    stop_after: Callable[[int], tuple[list[int], Callable[[], bool]]],
+) -> None:
+    counter, should_stop = stop_after(3)
 
     def work_fn(session: Session) -> None:
         counter[0] += 1
@@ -137,7 +154,7 @@ def test_polling_loop_respects_poll_interval() -> None:
     run_polling_loop(
         name="test",
         work_fn=work_fn,
-        session_scope_factory=factory,
+        session_scope_factory=session_factory,  # type: ignore[arg-type]
         poll_interval_seconds=0.05,
         should_stop=should_stop,
     )

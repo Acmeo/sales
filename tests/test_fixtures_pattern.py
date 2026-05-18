@@ -1,157 +1,230 @@
-from collections.abc import Callable
+from __future__ import annotations
+
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session
+from sqlmodel import Session, select
 
-from sales.inventory_reservation import InventoryReservation, ReservationStatus
-from sales.order import Order, OrderItem, OrderStatus, load_order_by_id
-from sales.outbox import OutboxEvent
-from sales.payment_record import PaymentRecord, PaymentStatus
+from sales.order import Order, OrderStatus
 
-_ORDER_ID = UUID("00000000-0000-0000-0000-000000000001")
-_ORDER_ITEM_ID = UUID("00000000-0000-0000-0000-000000000011")
-_RESERVATION_ID = UUID("00000000-0000-0000-0000-000000000021")
-_PAYMENT_ID = UUID("00000000-0000-0000-0000-000000000031")
-_OUTBOX_ID = UUID("00000000-0000-0000-0000-000000000041")
+_TEST_ORDER_ID = "00000000-0000-0000-0000-000000000a01"
+_OTHER_ORDER_ID = "00000000-0000-0000-0000-000000000a02"
 
 
-# ---- default (no parametrize) ----------------------------------------------
+# Override populate_database to a no-op so these tests exercise the
+# fixture pattern without auto-persisting rows. Tests that want DB
+# population call it explicitly via the inline helper below.
 
 
-def test_order_default_values_come_from_json(order: Order) -> None:
-    assert order.id == _ORDER_ID
-    assert order.status == OrderStatus.PENDING
-    assert order.subtotal == Decimal("100.00")
-    assert order.tax == Decimal("21.00")
-    assert order.total == Decimal("121.00")
+@pytest.fixture(autouse=True)
+def populate_database() -> None:
+    return None
 
 
-def test_order_item_default_values_come_from_json(order_item: OrderItem) -> None:
-    assert order_item.id == _ORDER_ITEM_ID
-    assert order_item.order_id == _ORDER_ID
-    assert order_item.quantity == 2
-    assert order_item.unit_price == Decimal("50.00")
+# Override order_base so merge-by-PK tests have a baseline row to merge with.
 
 
-def test_inventory_reservation_default_values(
-    inventory_reservation: InventoryReservation,
+@pytest.fixture
+def order_base() -> list[dict[str, Any]]:
+    return [
+        {
+            "id": _TEST_ORDER_ID,
+            "customer_id": "cust-fixture",
+            "status": "PENDING",
+            "subtotal": "100.00",
+            "tax": "21.00",
+            "total": "121.00",
+            "created_at": "2026-05-17T10:00:00+00:00",
+        }
+    ]
+
+
+# --- bases come from JSON as lists ---
+
+
+def test_order_item_base_loads_from_json_as_list(
+    order_item_base: list[dict[str, Any]],
 ) -> None:
-    assert inventory_reservation.id == _RESERVATION_ID
-    assert inventory_reservation.order_id == _ORDER_ID
-    assert inventory_reservation.status == ReservationStatus.PENDING
+    assert isinstance(order_item_base, list)
+    assert order_item_base == []
 
 
-def test_payment_record_default_values(payment_record: PaymentRecord) -> None:
-    assert payment_record.id == _PAYMENT_ID
-    assert payment_record.order_id == _ORDER_ID
-    assert payment_record.amount == Decimal("121.00")
-    assert payment_record.currency == "EUR"
-    assert payment_record.status == PaymentStatus.PENDING
+def test_inventory_reservation_base_loads_from_json_as_list(
+    inventory_reservation_base: list[dict[str, Any]],
+) -> None:
+    assert isinstance(inventory_reservation_base, list)
+    assert inventory_reservation_base == []
 
 
-def test_outbox_event_default_values(outbox_event: OutboxEvent) -> None:
-    assert outbox_event.id == _OUTBOX_ID
-    assert outbox_event.aggregate_id == str(_ORDER_ID)
-    assert outbox_event.event_type == "OrderConfirmed"
-    assert outbox_event.payload == {"order_id": str(_ORDER_ID)}
-    assert outbox_event.occurred_at.tzinfo is not None
+def test_payment_record_base_loads_from_json_as_list(
+    payment_record_base: list[dict[str, Any]],
+) -> None:
+    assert isinstance(payment_record_base, list)
+    assert payment_record_base == []
 
 
-# ---- single-field override -------------------------------------------------
+def test_outbox_event_base_loads_from_json_as_list(
+    outbox_event_base: list[dict[str, Any]],
+) -> None:
+    assert isinstance(outbox_event_base, list)
+    assert outbox_event_base == []
+
+
+# --- overrides default to empty list ---
+
+
+def test_order_overrides_default_is_empty_list(
+    order_overrides: list[dict[str, Any]],
+) -> None:
+    assert order_overrides == []
+
+
+def test_payment_record_overrides_default_is_empty_list(
+    payment_record_overrides: list[dict[str, Any]],
+) -> None:
+    assert payment_record_overrides == []
+
+
+def test_outbox_event_overrides_default_is_empty_list(
+    outbox_event_overrides: list[dict[str, Any]],
+) -> None:
+    assert outbox_event_overrides == []
+
+
+# --- merge-by-PK behavior ---
+
+
+def test_merged_orders_with_no_overrides_equals_base(
+    orders: list[dict[str, Any]], order_base: list[dict[str, Any]]
+) -> None:
+    assert orders == order_base
 
 
 @pytest.mark.parametrize(
-    "order_overrides", [{"status": OrderStatus.CONFIRMED.value}], indirect=True
+    "order_overrides",
+    [
+        [
+            {
+                "id": _OTHER_ORDER_ID,
+                "customer_id": "cust-new",
+                "status": "PENDING",
+                "subtotal": "10.00",
+                "tax": "0.00",
+                "total": "10.00",
+                "created_at": "2026-05-17T11:00:00+00:00",
+            }
+        ]
+    ],
+    indirect=True,
 )
-def test_order_override_single_field(order: Order) -> None:
-    assert order.status == OrderStatus.CONFIRMED
-    assert order.id == _ORDER_ID  # other fields untouched
+def test_merge_overrides_with_new_pk_appends_row(
+    orders: list[dict[str, Any]],
+) -> None:
+    assert len(orders) == 2
+    pks = [row["id"] for row in orders]
+    assert pks == [_TEST_ORDER_ID, _OTHER_ORDER_ID]
+
+
+@pytest.mark.parametrize(
+    "order_overrides",
+    [[{"id": _TEST_ORDER_ID, "subtotal": "200.00", "total": "242.00"}]],
+    indirect=True,
+)
+def test_merge_overrides_with_existing_pk_merges_field_by_field(
+    orders: list[dict[str, Any]],
+) -> None:
+    assert len(orders) == 1
+    row = orders[0]
+    assert row["id"] == _TEST_ORDER_ID
+    assert row["subtotal"] == "200.00"  # overridden
+    assert row["total"] == "242.00"  # overridden
+    assert row["customer_id"] == "cust-fixture"  # untouched
+    assert row["tax"] == "21.00"  # untouched
+
+
+# --- populate_database wiring ---
+
+
+def test_no_op_populate_database_leaves_db_empty(session: Session) -> None:
+    """With the file-level override above, no rows are persisted automatically."""
+    assert list(session.exec(select(Order))) == []
+
+
+def test_explicit_populate_inserts_orders_from_merged_list(
+    session: Session,
+    orders: list[dict[str, Any]],
+) -> None:
+    """Mirror what the autouse populate_database would do for the orders fixture."""
+    from pydantic import TypeAdapter
+
+    for row in orders:
+        typed: dict[str, Any] = {}
+        for name, field in Order.model_fields.items():
+            if name in row:
+                typed[name] = TypeAdapter(field.annotation).validate_python(row[name])
+        session.add(Order(**typed))
+    session.commit()
+
+    db_orders = list(session.exec(select(Order)))
+    assert len(db_orders) == 1
+    persisted = db_orders[0]
+    assert persisted.id == UUID(_TEST_ORDER_ID)
+    assert persisted.status == OrderStatus.PENDING
+    assert persisted.subtotal == Decimal("100.00")
+    assert persisted.total == Decimal("121.00")
+
+
+# --- referential identity across fixtures ---
+
+
+@pytest.mark.parametrize(
+    "order_item_overrides",
+    [
+        [
+            {
+                "id": "00000000-0000-0000-0000-000000000b01",
+                "order_id": _TEST_ORDER_ID,
+                "product_id": "prod-1",
+                "product_name": "Widget",
+                "quantity": 2,
+                "unit_price": "50.00",
+            }
+        ]
+    ],
+    indirect=True,
+)
+def test_order_and_order_item_share_order_id(
+    orders: list[dict[str, Any]],
+    order_items: list[dict[str, Any]],
+) -> None:
+    assert len(orders) == 1
+    assert len(order_items) == 1
+    assert order_items[0]["order_id"] == orders[0]["id"]
 
 
 @pytest.mark.parametrize(
     "payment_record_overrides",
-    [{"status": PaymentStatus.AUTHORIZED.value, "gateway_reference": "ref-xyz"}],
+    [
+        [
+            {
+                "id": "00000000-0000-0000-0000-000000000c01",
+                "order_id": _TEST_ORDER_ID,
+                "amount": "121.00",
+                "currency": "EUR",
+                "payment_method_token": "pm-tok",
+                "status": "PENDING",
+                "created_at": "2026-05-17T10:00:00+00:00",
+            }
+        ]
+    ],
     indirect=True,
 )
-def test_payment_record_override_multiple_fields(payment_record: PaymentRecord) -> None:
-    assert payment_record.status == PaymentStatus.AUTHORIZED
-    assert payment_record.gateway_reference == "ref-xyz"
-    assert payment_record.amount == Decimal("121.00")  # untouched
-
-
-# ---- referential identity --------------------------------------------------
-
-
-def test_order_and_reservation_share_order_id(
-    order: Order, inventory_reservation: InventoryReservation
+def test_payment_record_does_not_require_order_in_db(
+    payment_records: list[dict[str, Any]],
 ) -> None:
-    assert inventory_reservation.order_id == order.id
-
-
-def test_order_and_order_item_share_order_id(order: Order, order_item: OrderItem) -> None:
-    assert order_item.order_id == order.id
-
-
-def test_order_and_payment_record_share_order_id(
-    order: Order, payment_record: PaymentRecord
-) -> None:
-    assert payment_record.order_id == order.id
-
-
-def test_order_and_outbox_event_share_aggregate_id(order: Order, outbox_event: OutboxEvent) -> None:
-    assert outbox_event.aggregate_id == str(order.id)
-
-
-# ---- populate_database -----------------------------------------------------
-
-
-def test_populate_database_persists_single_entity(
-    session: Session,
-    order: Order,
-    populate_database: Callable[..., None],
-) -> None:
-    populate_database(order)
-
-    reloaded = load_order_by_id(session, order.id)
-    assert reloaded is not None
-    assert reloaded.id == order.id
-    assert reloaded.total == Decimal("121.00")
-
-
-def test_populate_database_parent_then_children(
-    session: Session,
-    order: Order,
-    order_item: OrderItem,
-    populate_database: Callable[..., None],
-) -> None:
-    populate_database(order, order_item)
-
-    session.expire_all()
-    reloaded = load_order_by_id(session, order.id)
-    assert reloaded is not None
-    assert len(reloaded.items) == 1
-    assert reloaded.items[0].id == order_item.id
-
-
-def test_populate_database_child_before_parent_violates_fk(
-    order: Order,
-    order_item: OrderItem,
-    populate_database: Callable[..., None],
-) -> None:
-    with pytest.raises(IntegrityError):
-        populate_database(order_item, order)
-
-
-# ---- composability ---------------------------------------------------------
-
-
-def test_payment_record_fixture_does_not_require_order_fixture(
-    payment_record: PaymentRecord,
-) -> None:
-    # payment_record.order_id should come from the JSON, not from any Order
-    # instance materialized elsewhere. Requesting payment_record alone proves
-    # the fixtures are independent.
-    assert payment_record.order_id == _ORDER_ID
+    # The payment_records fixture is independent of the orders fixture; the
+    # FK is honored only when autouse populate_database actually inserts.
+    assert len(payment_records) == 1
+    assert payment_records[0]["order_id"] == _TEST_ORDER_ID

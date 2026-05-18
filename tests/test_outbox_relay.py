@@ -1,16 +1,14 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import patch
 
 import fakeredis
-import httpx
 import pytest
 import redis
-import respx
-from httpx import Response
 from sqlmodel import Session, select
 
 from sales.outbox import OutboxEvent, enqueue_event
@@ -18,40 +16,50 @@ from sales.outbox_relay import RelayResult, publish_pending_events
 from sales.place_order import OrderRequestItem, place_order
 
 
-def _enqueue(
+@pytest.fixture
+def enqueue(
     session: Session,
-    *,
-    aggregate_type: str = "Order",
-    aggregate_id: str = "agg-1",
-    event_type: str = "OrderConfirmed",
-    payload: dict[str, Any] | None = None,
-    occurred_at: datetime | None = None,
-) -> OutboxEvent:
-    event = enqueue_event(
-        session,
-        aggregate_type=aggregate_type,
-        aggregate_id=aggregate_id,
-        event_type=event_type,
-        payload=payload if payload is not None else {"k": "v"},
-    )
-    if occurred_at is not None:
-        event.occurred_at = occurred_at
-        session.flush()
-    return event
+) -> Callable[..., OutboxEvent]:
+    def _enqueue(
+        *,
+        aggregate_type: str = "Order",
+        aggregate_id: str = "agg-1",
+        event_type: str = "OrderConfirmed",
+        payload: dict[str, Any] | None = None,
+        occurred_at: datetime | None = None,
+    ) -> OutboxEvent:
+        event = enqueue_event(
+            session,
+            aggregate_type=aggregate_type,
+            aggregate_id=aggregate_id,
+            event_type=event_type,
+            payload=payload if payload is not None else {"k": "v"},
+        )
+        if occurred_at is not None:
+            event.occurred_at = occurred_at
+            session.flush()
+        return event
+
+    return _enqueue
 
 
-def _xrange_all(client: fakeredis.FakeRedis, stream: str) -> list[tuple[bytes, dict[bytes, bytes]]]:
-    return list(client.xrange(stream, min="-", max="+"))  # type: ignore[arg-type]
+@pytest.fixture
+def xrange_all() -> Callable[[fakeredis.FakeRedis, str], list[tuple[bytes, dict[bytes, bytes]]]]:
+    def _xrange(client: fakeredis.FakeRedis, stream: str) -> list[tuple[bytes, dict[bytes, bytes]]]:
+        return list(client.xrange(stream, min="-", max="+"))  # type: ignore[arg-type]
+
+    return _xrange
 
 
 def test_publish_pending_events_processes_all_pending(
     http_client_settings: None,
     session: Session,
     redis_client: fakeredis.FakeRedis,
+    enqueue: Callable[..., OutboxEvent],
 ) -> None:
-    _enqueue(session, aggregate_id="agg-1")
-    _enqueue(session, aggregate_id="agg-2")
-    _enqueue(session, aggregate_id="agg-3")
+    enqueue(aggregate_id="agg-1")
+    enqueue(aggregate_id="agg-2")
+    enqueue(aggregate_id="agg-3")
     session.commit()
 
     results = publish_pending_events(session, redis_client)
@@ -69,10 +77,11 @@ def test_publish_pending_events_uses_per_aggregate_type_stream(
     http_client_settings: None,
     session: Session,
     redis_client: fakeredis.FakeRedis,
+    enqueue: Callable[..., OutboxEvent],
 ) -> None:
-    _enqueue(session, aggregate_type="Order", aggregate_id="o-1")
-    _enqueue(session, aggregate_type="Order", aggregate_id="o-2")
-    _enqueue(session, aggregate_type="Refund", aggregate_id="r-1")
+    enqueue(aggregate_type="Order", aggregate_id="o-1")
+    enqueue(aggregate_type="Order", aggregate_id="o-2")
+    enqueue(aggregate_type="Refund", aggregate_id="r-1")
     session.commit()
 
     publish_pending_events(session, redis_client)
@@ -85,14 +94,16 @@ def test_published_event_entry_has_expected_fields(
     http_client_settings: None,
     session: Session,
     redis_client: fakeredis.FakeRedis,
+    enqueue: Callable[..., OutboxEvent],
+    xrange_all: Callable[[fakeredis.FakeRedis, str], list[tuple[bytes, dict[bytes, bytes]]]],
 ) -> None:
     payload = {"order_id": "abc", "total": "121.00"}
-    event = _enqueue(session, payload=payload, event_type="OrderConfirmed", aggregate_id="agg-x")
+    event = enqueue(payload=payload, event_type="OrderConfirmed", aggregate_id="agg-x")
     session.commit()
 
     publish_pending_events(session, redis_client)
 
-    entries = _xrange_all(redis_client, "sales-test.order")
+    entries = xrange_all(redis_client, "sales-test.order")
     assert len(entries) == 1
     _, fields = entries[0]
     decoded = {k.decode(): v.decode() for k, v in fields.items()}
@@ -110,14 +121,16 @@ def test_published_event_id_matches_outbox_row_id(
     http_client_settings: None,
     session: Session,
     redis_client: fakeredis.FakeRedis,
+    enqueue: Callable[..., OutboxEvent],
+    xrange_all: Callable[[fakeredis.FakeRedis, str], list[tuple[bytes, dict[bytes, bytes]]]],
 ) -> None:
-    event = _enqueue(session)
+    event = enqueue()
     session.commit()
     row_id = str(event.id)
 
     publish_pending_events(session, redis_client)
 
-    entries = _xrange_all(redis_client, "sales-test.order")
+    entries = xrange_all(redis_client, "sales-test.order")
     assert len(entries) == 1
     _, fields = entries[0]
     assert fields[b"event_id"].decode() == row_id
@@ -127,9 +140,10 @@ def test_publish_pending_events_respects_batch_size(
     http_client_settings: None,
     session: Session,
     redis_client: fakeredis.FakeRedis,
+    enqueue: Callable[..., OutboxEvent],
 ) -> None:
     for i in range(5):
-        _enqueue(session, aggregate_id=f"agg-{i}")
+        enqueue(aggregate_id=f"agg-{i}")
     session.commit()
 
     results = publish_pending_events(session, redis_client, batch_size=2)
@@ -159,10 +173,11 @@ def test_publish_pending_events_ignores_already_published(
     http_client_settings: None,
     session: Session,
     redis_client: fakeredis.FakeRedis,
+    enqueue: Callable[..., OutboxEvent],
 ) -> None:
-    e1 = _enqueue(session, aggregate_id="a")
-    e2 = _enqueue(session, aggregate_id="b")
-    _enqueue(session, aggregate_id="c")
+    e1 = enqueue(aggregate_id="a")
+    e2 = enqueue(aggregate_id="b")
+    enqueue(aggregate_id="c")
     e1.mark_published()
     e2.mark_published()
     session.commit()
@@ -177,16 +192,18 @@ def test_publish_pending_events_processes_in_occurred_at_order(
     http_client_settings: None,
     session: Session,
     redis_client: fakeredis.FakeRedis,
+    enqueue: Callable[..., OutboxEvent],
+    xrange_all: Callable[[fakeredis.FakeRedis, str], list[tuple[bytes, dict[bytes, bytes]]]],
 ) -> None:
     base = datetime.now(UTC)
-    _enqueue(session, aggregate_id="middle", occurred_at=base + timedelta(seconds=10))
-    _enqueue(session, aggregate_id="oldest", occurred_at=base)
-    _enqueue(session, aggregate_id="newest", occurred_at=base + timedelta(seconds=20))
+    enqueue(aggregate_id="middle", occurred_at=base + timedelta(seconds=10))
+    enqueue(aggregate_id="oldest", occurred_at=base)
+    enqueue(aggregate_id="newest", occurred_at=base + timedelta(seconds=20))
     session.commit()
 
     publish_pending_events(session, redis_client)
 
-    entries = _xrange_all(redis_client, "sales-test.order")
+    entries = xrange_all(redis_client, "sales-test.order")
     aggregate_ids = [f[b"aggregate_id"].decode() for _, f in entries]
     assert aggregate_ids == ["oldest", "middle", "newest"]
 
@@ -195,8 +212,9 @@ def test_publish_event_redis_failure_records_failure_and_keeps_unpublished(
     http_client_settings: None,
     session: Session,
     redis_client: fakeredis.FakeRedis,
+    enqueue: Callable[..., OutboxEvent],
 ) -> None:
-    event = _enqueue(session)
+    event = enqueue()
     session.commit()
 
     with patch.object(redis_client, "xadd", side_effect=redis.ConnectionError("simulated outage")):
@@ -216,8 +234,9 @@ def test_publish_event_redis_failure_increments_attempts_on_subsequent_passes(
     http_client_settings: None,
     session: Session,
     redis_client: fakeredis.FakeRedis,
+    enqueue: Callable[..., OutboxEvent],
 ) -> None:
-    event = _enqueue(session)
+    event = enqueue()
     session.commit()
 
     with patch.object(redis_client, "xadd", side_effect=redis.ConnectionError("first fail")):
@@ -236,8 +255,9 @@ def test_publish_event_after_failure_eventually_succeeds(
     http_client_settings: None,
     session: Session,
     redis_client: fakeredis.FakeRedis,
+    enqueue: Callable[..., OutboxEvent],
 ) -> None:
-    event = _enqueue(session)
+    event = enqueue()
     session.commit()
 
     with patch.object(redis_client, "xadd", side_effect=redis.ConnectionError("transient")):
@@ -257,61 +277,28 @@ def test_place_order_event_reaches_redis_via_relay(
     http_client_settings: None,
     session: Session,
     redis_client: fakeredis.FakeRedis,
+    mount_identity_success: Callable[..., None],
+    mount_catalog_prices_success: Callable[..., None],
+    mount_catalog_availability_success: Callable[..., None],
+    mount_payment_success: Callable[..., None],
+    xrange_all: Callable[[fakeredis.FakeRedis, str], list[tuple[bytes, dict[bytes, bytes]]]],
 ) -> None:
     """End-to-end: place_order enqueues OrderConfirmed, relay drains to Redis."""
     from uuid import uuid4
 
-    customer_id = uuid4()
-    product_id = uuid4()
-    with respx.mock(assert_all_called=True) as router:
-        router.post("http://identity.test/v1/sessions/validate").mock(
-            return_value=Response(
-                200,
-                json={
-                    "customer_id": str(customer_id),
-                    "email": "user@example.com",
-                    "country_code": "ES",
-                },
-            )
-        )
-        router.get("http://catalog.test/v1/prices").mock(
-            return_value=Response(
-                200,
-                json={
-                    "prices": [
-                        {
-                            "product_id": str(product_id),
-                            "product_name": "Widget",
-                            "amount": "50.00",
-                            "currency": "EUR",
-                        }
-                    ]
-                },
-            )
-        )
-        router.get("http://catalog.test/v1/availability").mock(
-            return_value=Response(
-                200,
-                json={"availability": [{"product_id": str(product_id), "available": 10}]},
-            )
-        )
-        router.post("http://payments.test/v1/authorizations").mock(
-            return_value=Response(
-                200,
-                json={
-                    "authorization_id": str(uuid4()),
-                    "status": "authorized",
-                    "reference": "ref-relay-e2e",
-                },
-            )
-        )
+    customer_id = str(uuid4())
+    product_id = str(uuid4())
+    mount_identity_success(customer_id=customer_id)
+    mount_catalog_prices_success(items=[(product_id, "Widget", "50.00", "EUR")])
+    mount_catalog_availability_success(items=[(product_id, 10)])
+    mount_payment_success(reference="ref-relay-e2e")
 
-        order = place_order(
-            session=session,
-            session_token="tok",
-            items=[OrderRequestItem(product_id=str(product_id), quantity=2)],
-            payment_method_token="pm-tok",
-        )
+    order = place_order(
+        session=session,
+        session_token="tok",
+        items=[OrderRequestItem(product_id=product_id, quantity=2)],
+        payment_method_token="pm-tok",
+    )
 
     pending = list(
         session.exec(select(OutboxEvent).where(OutboxEvent.published_at.is_(None)))  # type: ignore[union-attr]
@@ -322,18 +309,11 @@ def test_place_order_event_reaches_redis_via_relay(
     results = publish_pending_events(session, redis_client)
     assert results == [RelayResult.PUBLISHED]
 
-    entries = _xrange_all(redis_client, "sales-test.order")
+    entries = xrange_all(redis_client, "sales-test.order")
     assert len(entries) == 1
     _, fields = entries[0]
     payload = json.loads(fields[b"payload"].decode())
     assert payload["order_id"] == str(order.id)
-    assert payload["customer_id"] == str(customer_id)
+    assert payload["customer_id"] == customer_id
     assert payload["total"] == "121.00"
     assert payload["currency"] == "EUR"
-
-
-def test_httpx_and_redis_dependencies_resolve_for_imports() -> None:
-    """Smoke: confirms redis-py and httpx are importable from the test resolver."""
-    assert hasattr(redis, "RedisError")
-    assert hasattr(httpx, "Client")
-    assert pytest is not None

@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from sqlmodel import Session
 
@@ -13,31 +13,23 @@ from sales.inventory_reservation import (
 from sales.order import Order, save_order
 
 
-def _make_order(customer_id: str = "cust-1") -> Order:
-    return Order(
-        customer_id=customer_id,
+def test_save_and_load_reservation_roundtrip(session: Session) -> None:
+    order = Order(
+        customer_id="cust-1",
         subtotal=Decimal("10.00"),
         tax=Decimal("0.00"),
         total=Decimal("10.00"),
     )
-
-
-def _make_reservation(order_id: UUID, product_id: str = "p1") -> InventoryReservation:
-    return InventoryReservation(
-        order_id=order_id,
-        product_id=product_id,
-        quantity=1,
-        expires_at=datetime.now(UTC) + timedelta(minutes=10),
-    )
-
-
-def test_save_and_load_reservation_roundtrip(session: Session) -> None:
-    order = _make_order()
     save_order(session, order)
     session.commit()
     assert order.id is not None
 
-    reservation = _make_reservation(order.id, "p1")
+    reservation = InventoryReservation(
+        order_id=order.id,
+        product_id="p1",
+        quantity=1,
+        expires_at=datetime.now(UTC) + timedelta(minutes=10),
+    )
     save_reservation(session, reservation)
     session.commit()
     assert reservation.id is not None
@@ -55,17 +47,37 @@ def test_load_reservation_by_id_returns_none_when_absent(session: Session) -> No
 
 
 def test_load_reservations_for_order_filters_by_order(session: Session) -> None:
-    order_a = _make_order("cust-a")
-    order_b = _make_order("cust-b")
+    order_a = Order(
+        customer_id="cust-a",
+        subtotal=Decimal("10.00"),
+        tax=Decimal("0.00"),
+        total=Decimal("10.00"),
+    )
+    order_b = Order(
+        customer_id="cust-b",
+        subtotal=Decimal("10.00"),
+        tax=Decimal("0.00"),
+        total=Decimal("10.00"),
+    )
     save_order(session, order_a)
     save_order(session, order_b)
     session.commit()
     assert order_a.id is not None
     assert order_b.id is not None
 
-    save_reservation(session, _make_reservation(order_a.id, "p1"))
-    save_reservation(session, _make_reservation(order_a.id, "p2"))
-    save_reservation(session, _make_reservation(order_b.id, "p3"))
+    expires = datetime.now(UTC) + timedelta(minutes=10)
+    save_reservation(
+        session,
+        InventoryReservation(order_id=order_a.id, product_id="p1", quantity=1, expires_at=expires),
+    )
+    save_reservation(
+        session,
+        InventoryReservation(order_id=order_a.id, product_id="p2", quantity=1, expires_at=expires),
+    )
+    save_reservation(
+        session,
+        InventoryReservation(order_id=order_b.id, product_id="p3", quantity=1, expires_at=expires),
+    )
     session.commit()
 
     for_a = load_reservations_for_order(session, order_a.id)

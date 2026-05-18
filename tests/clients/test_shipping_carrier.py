@@ -14,27 +14,21 @@ from sales.clients.shipping_carrier import (
 )
 
 
-def _ok_response(
-    tracking: str = "TRK-123",
-    reference: str = "carrier-ref-1",
-    eta: str = "2026-05-25T10:00:00+00:00",
-) -> httpx.Response:
-    return httpx.Response(
-        200,
-        json={
-            "tracking_number": tracking,
-            "carrier_reference": reference,
-            "estimated_delivery_at": eta,
-        },
-    )
-
-
 def test_arrange_shipment_happy_path_returns_shipment(
     http_client_settings: None,
 ) -> None:
     order_id = uuid4()
     with respx.mock(base_url="http://shipping.test") as router:
-        router.post("/v1/shipments").mock(return_value=_ok_response("TRK-001"))
+        router.post("/v1/shipments").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "tracking_number": "TRK-001",
+                    "carrier_reference": "carrier-ref-1",
+                    "estimated_delivery_at": "2026-05-25T10:00:00+00:00",
+                },
+            )
+        )
         result = arrange_shipment(
             order_id=order_id,
             customer_id=str(uuid4()),
@@ -53,7 +47,16 @@ def test_arrange_shipment_sends_idempotency_key_and_body(
     customer_id = "cust-xyz"
     product_id = "sku-1"
     with respx.mock(base_url="http://shipping.test") as router:
-        route = router.post("/v1/shipments").mock(return_value=_ok_response())
+        route = router.post("/v1/shipments").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "tracking_number": "TRK-123",
+                    "carrier_reference": "carrier-ref-1",
+                    "estimated_delivery_at": "2026-05-25T10:00:00+00:00",
+                },
+            )
+        )
         arrange_shipment(
             order_id=order_id,
             customer_id=customer_id,
@@ -137,7 +140,16 @@ def test_arrange_shipment_accepts_non_uuid_string_product_ids(
 ) -> None:
     """Carrier client treats product_id as an opaque string, not a UUID."""
     with respx.mock(base_url="http://shipping.test") as router:
-        route = router.post("/v1/shipments").mock(return_value=_ok_response("TRK-OPAQUE"))
+        route = router.post("/v1/shipments").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "tracking_number": "TRK-OPAQUE",
+                    "carrier_reference": "carrier-ref-1",
+                    "estimated_delivery_at": "2026-05-25T10:00:00+00:00",
+                },
+            )
+        )
         result = arrange_shipment(
             order_id=uuid4(),
             customer_id="cust-1",

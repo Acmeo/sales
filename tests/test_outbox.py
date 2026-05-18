@@ -14,36 +14,34 @@ from sales.outbox import (
 )
 
 
-def _make_event(
-    *,
-    aggregate_type: str = "order",
-    aggregate_id: str = "1",
-    event_type: str = "OrderConfirmed",
-    payload: dict[str, object] | None = None,
-    occurred_at: datetime | None = None,
-) -> OutboxEvent:
-    return OutboxEvent(
-        aggregate_type=aggregate_type,
-        aggregate_id=aggregate_id,
-        event_type=event_type,
-        payload=payload if payload is not None else {"foo": "bar"},
-        occurred_at=occurred_at,
-    )
-
-
 def test_empty_aggregate_type_raises() -> None:
     with pytest.raises(OutboxInvariantError):
-        _make_event(aggregate_type="")
+        OutboxEvent(
+            aggregate_type="",
+            aggregate_id="1",
+            event_type="OrderConfirmed",
+            payload={"foo": "bar"},
+        )
 
 
 def test_empty_aggregate_id_raises() -> None:
     with pytest.raises(OutboxInvariantError):
-        _make_event(aggregate_id="")
+        OutboxEvent(
+            aggregate_type="order",
+            aggregate_id="",
+            event_type="OrderConfirmed",
+            payload={"foo": "bar"},
+        )
 
 
 def test_empty_event_type_raises() -> None:
     with pytest.raises(OutboxInvariantError):
-        _make_event(event_type="")
+        OutboxEvent(
+            aggregate_type="order",
+            aggregate_id="1",
+            event_type="",
+            payload={"foo": "bar"},
+        )
 
 
 def test_non_dict_payload_raises() -> None:
@@ -58,12 +56,23 @@ def test_non_dict_payload_raises() -> None:
 
 def test_naive_occurred_at_raises() -> None:
     with pytest.raises(OutboxInvariantError):
-        _make_event(occurred_at=datetime(2026, 5, 17, 12, 0, 0))
+        OutboxEvent(
+            aggregate_type="order",
+            aggregate_id="1",
+            event_type="OrderConfirmed",
+            payload={"foo": "bar"},
+            occurred_at=datetime(2026, 5, 17, 12, 0, 0),
+        )
 
 
 def test_default_occurred_at_is_now_utc() -> None:
     before = datetime.now(UTC)
-    event = _make_event()
+    event = OutboxEvent(
+        aggregate_type="order",
+        aggregate_id="1",
+        event_type="OrderConfirmed",
+        payload={"foo": "bar"},
+    )
     after = datetime.now(UTC)
     assert event.occurred_at.tzinfo is not None
     assert before <= event.occurred_at <= after
@@ -71,12 +80,23 @@ def test_default_occurred_at_is_now_utc() -> None:
 
 def test_explicit_occurred_at_is_respected() -> None:
     ts = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
-    event = _make_event(occurred_at=ts)
+    event = OutboxEvent(
+        aggregate_type="order",
+        aggregate_id="1",
+        event_type="OrderConfirmed",
+        payload={"foo": "bar"},
+        occurred_at=ts,
+    )
     assert event.occurred_at == ts
 
 
 def test_mark_published_sets_timestamp_and_clears_last_error() -> None:
-    event = _make_event()
+    event = OutboxEvent(
+        aggregate_type="order",
+        aggregate_id="1",
+        event_type="OrderConfirmed",
+        payload={"foo": "bar"},
+    )
     event.record_failure("transient error")
     assert event.last_error == "transient error"
 
@@ -90,14 +110,24 @@ def test_mark_published_sets_timestamp_and_clears_last_error() -> None:
 
 
 def test_mark_published_on_already_published_raises() -> None:
-    event = _make_event()
+    event = OutboxEvent(
+        aggregate_type="order",
+        aggregate_id="1",
+        event_type="OrderConfirmed",
+        payload={"foo": "bar"},
+    )
     event.mark_published()
     with pytest.raises(OutboxStateError):
         event.mark_published()
 
 
 def test_record_failure_increments_attempts_and_stores_error() -> None:
-    event = _make_event()
+    event = OutboxEvent(
+        aggregate_type="order",
+        aggregate_id="1",
+        event_type="OrderConfirmed",
+        payload={"foo": "bar"},
+    )
     event.record_failure("connection refused")
     event.record_failure("connection refused")
 
@@ -106,14 +136,24 @@ def test_record_failure_increments_attempts_and_stores_error() -> None:
 
 
 def test_record_failure_on_published_raises() -> None:
-    event = _make_event()
+    event = OutboxEvent(
+        aggregate_type="order",
+        aggregate_id="1",
+        event_type="OrderConfirmed",
+        payload={"foo": "bar"},
+    )
     event.mark_published()
     with pytest.raises(OutboxStateError):
         event.record_failure("won't be recorded")
 
 
 def test_record_failure_with_empty_message_raises() -> None:
-    event = _make_event()
+    event = OutboxEvent(
+        aggregate_type="order",
+        aggregate_id="1",
+        event_type="OrderConfirmed",
+        payload={"foo": "bar"},
+    )
     with pytest.raises(OutboxInvariantError):
         event.record_failure("")
 

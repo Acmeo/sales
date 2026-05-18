@@ -12,26 +12,13 @@ from sales.order import (
 )
 
 
-def _make_order(customer_id: str = "cust-1") -> Order:
-    return Order(
-        customer_id=customer_id,
+def test_save_order_assigns_id(session: Session) -> None:
+    order = Order(
+        customer_id="cust-1",
         subtotal=Decimal("10.00"),
         tax=Decimal("2.10"),
         total=Decimal("12.10"),
     )
-
-
-def _make_item(product_id: str = "p1", quantity: int = 1) -> OrderItem:
-    return OrderItem(
-        product_id=product_id,
-        product_name=f"Name {product_id}",
-        quantity=quantity,
-        unit_price=Decimal("5.00"),
-    )
-
-
-def test_save_order_assigns_id(session: Session) -> None:
-    order = _make_order()
     # UUID is generated in memory by default_factory at construction time.
     assert isinstance(order.id, UUID)
     constructed_id = order.id
@@ -43,8 +30,16 @@ def test_save_order_assigns_id(session: Session) -> None:
 
 
 def test_save_order_cascades_items(session: Session) -> None:
-    order = _make_order()
-    order.items = [_make_item("p1", 2), _make_item("p2", 3)]
+    order = Order(
+        customer_id="cust-1",
+        subtotal=Decimal("10.00"),
+        tax=Decimal("2.10"),
+        total=Decimal("12.10"),
+    )
+    order.items = [
+        OrderItem(product_id="p1", product_name="Name p1", quantity=2, unit_price=Decimal("5.00")),
+        OrderItem(product_id="p2", product_name="Name p2", quantity=3, unit_price=Decimal("5.00")),
+    ]
     save_order(session, order)
     session.commit()
     order_id = order.id
@@ -58,7 +53,12 @@ def test_save_order_cascades_items(session: Session) -> None:
 
 
 def test_save_order_applies_changes_to_existing_row(session: Session) -> None:
-    order = _make_order()
+    order = Order(
+        customer_id="cust-1",
+        subtotal=Decimal("10.00"),
+        tax=Decimal("2.10"),
+        total=Decimal("12.10"),
+    )
     save_order(session, order)
     session.commit()
     order_id = order.id
@@ -80,8 +80,16 @@ def test_load_order_by_id_returns_none_when_absent(session: Session) -> None:
 
 
 def test_load_order_by_id_eager_loads_items(session: Session) -> None:
-    order = _make_order()
-    order.items = [_make_item("p1", 1), _make_item("p2", 2)]
+    order = Order(
+        customer_id="cust-1",
+        subtotal=Decimal("10.00"),
+        tax=Decimal("2.10"),
+        total=Decimal("12.10"),
+    )
+    order.items = [
+        OrderItem(product_id="p1", product_name="Name p1", quantity=1, unit_price=Decimal("5.00")),
+        OrderItem(product_id="p2", product_name="Name p2", quantity=2, unit_price=Decimal("5.00")),
+    ]
     save_order(session, order)
     session.commit()
     order_id = order.id

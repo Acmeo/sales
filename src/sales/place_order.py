@@ -34,10 +34,9 @@ from uuid import UUID
 
 from sqlmodel import Session
 
-from sales.clients import catalog as catalog_client
-from sales.clients import identity as identity_client
-from sales.clients import payment_gateway as payment_gateway_client
-from sales.clients.payment_gateway import PaymentDeclined
+from sales.clients.catalog import fetch_availability, fetch_prices
+from sales.clients.identity import validate_session
+from sales.clients.payment_gateway import PaymentDeclined, authorize
 from sales.inventory_reservation import (
     InventoryReservation,
     ReservationStatus,
@@ -89,11 +88,11 @@ def place_order(
     if not items:
         raise InsufficientAvailability("cart is empty")
 
-    customer = identity_client.validate_session(session_token)
+    customer = validate_session(session_token)
 
     product_ids = [item.product_id for item in items]
-    prices = catalog_client.fetch_prices(product_ids)
-    availability = catalog_client.fetch_availability(product_ids)
+    prices = fetch_prices(product_ids)
+    availability = fetch_availability(product_ids)
 
     prices_by_id = {p.product_id: p for p in prices}
     availability_by_id = {a.product_id: a for a in availability}
@@ -187,7 +186,7 @@ def place_order(
 
     # Gateway call — outside any DB transaction.
     try:
-        authorization = payment_gateway_client.authorize(
+        authorization = authorize(
             amount=order.total,
             currency=currency,
             payment_method_token=payment_method_token,

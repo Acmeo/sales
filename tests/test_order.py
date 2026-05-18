@@ -244,7 +244,7 @@ def test_cancel_already_cancelled_order_raises() -> None:
         order.cancel()
 
 
-def _confirmed_order() -> Order:
+def test_arrange_shipping_on_confirmed_order_sets_fields() -> None:
     order = Order(
         customer_id="cust-1",
         subtotal=Decimal("10.00"),
@@ -252,11 +252,6 @@ def _confirmed_order() -> Order:
         total=Decimal("11.00"),
     )
     order.confirm()
-    return order
-
-
-def test_arrange_shipping_on_confirmed_order_sets_fields() -> None:
-    order = _confirmed_order()
     before = datetime.now(UTC)
     order.arrange_shipping("TRK-123")
     after = datetime.now(UTC)
@@ -292,13 +287,25 @@ def test_arrange_shipping_on_cancelled_order_raises() -> None:
 
 
 def test_arrange_shipping_twice_raises() -> None:
-    order = _confirmed_order()
+    order = Order(
+        customer_id="cust-1",
+        subtotal=Decimal("10.00"),
+        tax=Decimal("1.00"),
+        total=Decimal("11.00"),
+    )
+    order.confirm()
     order.arrange_shipping("TRK-1")
     with pytest.raises(OrderStateError):
         order.arrange_shipping("TRK-2")
 
 
 def test_arrange_shipping_with_empty_tracking_number_raises() -> None:
-    order = _confirmed_order()
+    order = Order(
+        customer_id="cust-1",
+        subtotal=Decimal("10.00"),
+        tax=Decimal("1.00"),
+        total=Decimal("11.00"),
+    )
+    order.confirm()
     with pytest.raises(OrderInvariantError):
         order.arrange_shipping("   ")

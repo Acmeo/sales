@@ -13,17 +13,13 @@ from sales.payment_record import (
 )
 
 
-def _make_order(customer_id: str = "cust-1") -> Order:
-    return Order(
-        customer_id=customer_id,
+def test_save_and_load_payment_roundtrip(session: Session) -> None:
+    order = Order(
+        customer_id="cust-1",
         subtotal=Decimal("10.00"),
         tax=Decimal("0.00"),
         total=Decimal("10.00"),
     )
-
-
-def test_save_and_load_payment_roundtrip(session: Session) -> None:
-    order = _make_order()
     save_order(session, order)
     session.commit()
     assert order.id is not None
@@ -52,7 +48,12 @@ def test_load_payment_by_id_returns_none_when_absent(session: Session) -> None:
 
 
 def test_load_payment_for_order_returns_none_when_absent(session: Session) -> None:
-    order = _make_order()
+    order = Order(
+        customer_id="cust-1",
+        subtotal=Decimal("10.00"),
+        tax=Decimal("0.00"),
+        total=Decimal("10.00"),
+    )
     save_order(session, order)
     session.commit()
     assert order.id is not None
@@ -61,7 +62,12 @@ def test_load_payment_for_order_returns_none_when_absent(session: Session) -> No
 
 
 def test_load_payment_for_order_returns_payment_when_present(session: Session) -> None:
-    order = _make_order()
+    order = Order(
+        customer_id="cust-1",
+        subtotal=Decimal("10.00"),
+        tax=Decimal("0.00"),
+        total=Decimal("10.00"),
+    )
     save_order(session, order)
     session.commit()
     assert order.id is not None

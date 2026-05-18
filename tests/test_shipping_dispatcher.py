@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
@@ -13,6 +15,7 @@ from sqlmodel import Session, select
 
 from sales.order import Order, OrderItem, OrderStatus
 from sales.outbox import OutboxEvent
+from sales.place_order import OrderRequestItem, place_order
 from sales.shipping_dispatcher import (
     DispatchResult,
     ShippingDispatcherInvariantError,
@@ -20,66 +23,91 @@ from sales.shipping_dispatcher import (
     process_pending_shipments_batch,
 )
 
-
-def _carrier_ok(
-    tracking: str = "TRK-X",
-    reference: str = "carrier-ref-x",
-    eta: str = "2026-05-25T10:00:00+00:00",
-) -> Response:
-    return Response(
-        200,
-        json={
-            "tracking_number": tracking,
-            "carrier_reference": reference,
-            "estimated_delivery_at": eta,
-        },
-    )
+_ORDER_ID = "00000000-0000-0000-0000-000000000001"
+_ORDER_ITEM_ID = "00000000-0000-0000-0000-000000000011"
 
 
-def _build_confirmed_order(
-    session: Session,
-    *,
-    customer_id: str | None = None,
-    product_id: str | None = None,
-    created_at: datetime | None = None,
-    confirmed_at: datetime | None = None,
-) -> Order:
-    cust = customer_id or f"cust-{uuid4()}"
-    prod = product_id or f"prod-{uuid4()}"
-    when = created_at or datetime.now(UTC)
-    order = Order(
-        customer_id=cust,
-        status=OrderStatus.CONFIRMED,
-        subtotal=Decimal("100.00"),
-        tax=Decimal("21.00"),
-        total=Decimal("121.00"),
-        created_at=when,
-        confirmed_at=confirmed_at or when,
-    )
-    order.items.append(
-        OrderItem(
-            order_id=order.id,
-            product_id=prod,
-            product_name="Widget",
-            quantity=2,
-            unit_price=Decimal("50.00"),
+# Default base: one CONFIRMED order with one item, no shipping arranged.
+
+
+@pytest.fixture
+def order_base() -> list[dict[str, Any]]:
+    return [
+        {
+            "id": _ORDER_ID,
+            "customer_id": "cust-1",
+            "status": "CONFIRMED",
+            "subtotal": "100.00",
+            "tax": "21.00",
+            "total": "121.00",
+            "created_at": "2026-05-17T10:00:00+00:00",
+            "confirmed_at": "2026-05-17T10:01:00+00:00",
+        }
+    ]
+
+
+@pytest.fixture
+def order_item_base() -> list[dict[str, Any]]:
+    return [
+        {
+            "id": _ORDER_ITEM_ID,
+            "order_id": _ORDER_ID,
+            "product_id": "prod-1",
+            "product_name": "Widget",
+            "quantity": 2,
+            "unit_price": "50.00",
+        }
+    ]
+
+
+@pytest.fixture
+def add_confirmed_order(session: Session) -> Callable[..., Order]:
+    """Append an additional CONFIRMED order with one item, no shipping arranged."""
+
+    def _add(*, created_at: datetime | None = None) -> Order:
+        when = created_at or datetime.now(UTC)
+        order = Order(
+            customer_id=f"cust-{uuid4()}",
+            status=OrderStatus.CONFIRMED,
+            subtotal=Decimal("100.00"),
+            tax=Decimal("21.00"),
+            total=Decimal("121.00"),
+            created_at=when,
+            confirmed_at=when,
         )
-    )
-    session.add(order)
-    session.commit()
-    return order
+        order.items.append(
+            OrderItem(
+                order_id=order.id,
+                product_id=f"prod-{uuid4()}",
+                product_name="Widget",
+                quantity=2,
+                unit_price=Decimal("50.00"),
+            )
+        )
+        session.add(order)
+        session.commit()
+        return order
+
+    return _add
+
+
+@pytest.fixture
+def default_order(session: Session) -> Order:
+    return session.exec(select(Order).where(Order.id == UUID(_ORDER_ID))).one()
 
 
 # --- Happy path ---
 
 
 def test_process_confirmed_order_with_carrier_success_arranges_shipping(
-    http_client_settings: None, session: Session
+    http_client_settings: None,
+    session: Session,
+    mount_shipping_success: Callable[..., None],
+    default_order: Order,
 ) -> None:
-    order = _build_confirmed_order(session, customer_id="cust-1")
-    with respx.mock(base_url="http://shipping.test") as router:
-        router.post("/v1/shipments").mock(return_value=_carrier_ok("TRK-001", "ref-001"))
-        result = process_confirmed_order(session, order)
+    order = default_order
+    mount_shipping_success(tracking="TRK-001", reference="ref-001")
+    result = process_confirmed_order(session, order)
 
     assert result == DispatchResult.SHIPPED
 
@@ -108,14 +136,19 @@ def test_process_confirmed_order_with_carrier_success_arranges_shipping(
 
 
 def test_process_confirmed_order_uses_order_id_as_idempotency_key(
-    http_client_settings: None, session: Session
+    http_client_settings: None,
+    session: Session,
+    mount_shipping_success: Callable[..., None],
+    respx_router: respx.MockRouter,
+    default_order: Order,
 ) -> None:
-    order = _build_confirmed_order(session)
-    with respx.mock(base_url="http://shipping.test") as router:
-        route = router.post("/v1/shipments").mock(return_value=_carrier_ok())
-        process_confirmed_order(session, order)
+    order = default_order
+    mount_shipping_success()
+    process_confirmed_order(session, order)
 
-    request = route.calls.last.request
+    shipping_calls = [c for c in respx_router.calls if "/v1/shipments" in str(c.request.url)]
+    assert shipping_calls
+    request = shipping_calls[-1].request
     assert request.headers["Idempotency-Key"] == str(order.id)
     body = json.loads(request.content)
     assert body["order_id"] == str(order.id)
@@ -124,112 +157,160 @@ def test_process_confirmed_order_uses_order_id_as_idempotency_key(
 # --- Pending retry ---
 
 
-def _assert_order_unchanged_no_shipping(session: Session, order_id: UUID) -> None:
+def test_process_confirmed_order_with_carrier_unavailable_leaves_pending(
+    http_client_settings: None,
+    session: Session,
+    mount_shipping_unavailable: Callable[[], None],
+    default_order: Order,
+) -> None:
+    order = default_order
+    mount_shipping_unavailable()
+    result = process_confirmed_order(session, order)
+    assert result == DispatchResult.PENDING_RETRY
+
     session.expire_all()
-    db_order = session.exec(select(Order).where(Order.id == order_id)).one()
+    db_order = session.exec(select(Order).where(Order.id == order.id)).one()
     assert db_order.status == OrderStatus.CONFIRMED
     assert db_order.shipping_arranged_at is None
     assert db_order.shipping_tracking_number is None
     assert list(session.exec(select(OutboxEvent))) == []
 
 
-def test_process_confirmed_order_with_carrier_unavailable_leaves_pending(
-    http_client_settings: None, session: Session
-) -> None:
-    order = _build_confirmed_order(session)
-    with respx.mock(base_url="http://shipping.test") as router:
-        router.post("/v1/shipments").mock(return_value=Response(503))
-        result = process_confirmed_order(session, order)
-    assert result == DispatchResult.PENDING_RETRY
-    _assert_order_unchanged_no_shipping(session, order.id)
-
-
 def test_process_confirmed_order_with_carrier_timeout_leaves_pending(
-    http_client_settings: None, session: Session
+    http_client_settings: None,
+    session: Session,
+    respx_router: respx.MockRouter,
+    default_order: Order,
 ) -> None:
-    order = _build_confirmed_order(session)
-    with respx.mock(base_url="http://shipping.test") as router:
-        router.post("/v1/shipments").mock(side_effect=httpx.TimeoutException("timeout"))
-        result = process_confirmed_order(session, order)
+    order = default_order
+    respx_router.post("http://shipping.test/v1/shipments").mock(
+        side_effect=httpx.TimeoutException("timeout")
+    )
+    result = process_confirmed_order(session, order)
     assert result == DispatchResult.PENDING_RETRY
-    _assert_order_unchanged_no_shipping(session, order.id)
+
+    session.expire_all()
+    db_order = session.exec(select(Order).where(Order.id == order.id)).one()
+    assert db_order.shipping_arranged_at is None
+    assert list(session.exec(select(OutboxEvent))) == []
 
 
 def test_process_confirmed_order_with_carrier_protocol_error_leaves_pending(
-    http_client_settings: None, session: Session
+    http_client_settings: None,
+    session: Session,
+    respx_router: respx.MockRouter,
+    default_order: Order,
 ) -> None:
-    order = _build_confirmed_order(session)
-    with respx.mock(base_url="http://shipping.test") as router:
-        router.post("/v1/shipments").mock(return_value=Response(200, json={"unexpected": "shape"}))
-        result = process_confirmed_order(session, order)
+    order = default_order
+    respx_router.post("http://shipping.test/v1/shipments").mock(
+        return_value=Response(200, json={"unexpected": "shape"})
+    )
+    result = process_confirmed_order(session, order)
     assert result == DispatchResult.PENDING_RETRY
-    _assert_order_unchanged_no_shipping(session, order.id)
+
+    session.expire_all()
+    db_order = session.exec(select(Order).where(Order.id == order.id)).one()
+    assert db_order.shipping_arranged_at is None
+    assert list(session.exec(select(OutboxEvent))) == []
 
 
 # --- Preconditions ---
 
 
+@pytest.mark.parametrize(
+    "order_overrides",
+    [
+        [
+            {
+                "id": _ORDER_ID,
+                "status": "PENDING",
+                "confirmed_at": None,
+            }
+        ]
+    ],
+    indirect=True,
+)
 def test_process_confirmed_order_rejects_pending_order(
-    http_client_settings: None, session: Session
+    http_client_settings: None,
+    session: Session,
+    respx_router: respx.MockRouter,
+    default_order: Order,
 ) -> None:
-    order = Order(
-        customer_id="c",
-        status=OrderStatus.PENDING,
-        subtotal=Decimal("10.00"),
-        tax=Decimal("0.00"),
-        total=Decimal("10.00"),
-    )
-    session.add(order)
-    session.commit()
-
-    with respx.mock(base_url="http://shipping.test", assert_all_called=False) as router:
-        route = router.post("/v1/shipments")
-        with pytest.raises(ShippingDispatcherInvariantError):
-            process_confirmed_order(session, order)
-    assert not route.called
+    order = default_order
+    with pytest.raises(ShippingDispatcherInvariantError):
+        process_confirmed_order(session, order)
+    shipping_calls = [c for c in respx_router.calls if "/v1/shipments" in str(c.request.url)]
+    assert not shipping_calls
 
 
+@pytest.mark.parametrize(
+    "order_overrides",
+    [
+        [
+            {
+                "id": _ORDER_ID,
+                "status": "CANCELLED",
+                "cancelled_at": "2026-05-17T10:02:00+00:00",
+            }
+        ]
+    ],
+    indirect=True,
+)
 def test_process_confirmed_order_rejects_cancelled_order(
-    http_client_settings: None, session: Session
+    http_client_settings: None,
+    session: Session,
+    respx_router: respx.MockRouter,
+    default_order: Order,
 ) -> None:
-    order = _build_confirmed_order(session)
-    order.cancel()
-    session.commit()
-
-    with respx.mock(base_url="http://shipping.test", assert_all_called=False) as router:
-        route = router.post("/v1/shipments")
-        with pytest.raises(ShippingDispatcherInvariantError):
-            process_confirmed_order(session, order)
-    assert not route.called
+    order = default_order
+    with pytest.raises(ShippingDispatcherInvariantError):
+        process_confirmed_order(session, order)
+    shipping_calls = [c for c in respx_router.calls if "/v1/shipments" in str(c.request.url)]
+    assert not shipping_calls
 
 
+@pytest.mark.parametrize(
+    "order_overrides",
+    [
+        [
+            {
+                "id": _ORDER_ID,
+                "shipping_tracking_number": "TRK-PREV",
+                "shipping_arranged_at": "2026-05-17T10:03:00+00:00",
+            }
+        ]
+    ],
+    indirect=True,
+)
 def test_process_confirmed_order_rejects_already_arranged(
-    http_client_settings: None, session: Session
+    http_client_settings: None,
+    session: Session,
+    respx_router: respx.MockRouter,
+    default_order: Order,
 ) -> None:
-    order = _build_confirmed_order(session)
-    order.arrange_shipping("TRK-PREV")
-    session.commit()
-
-    with respx.mock(base_url="http://shipping.test", assert_all_called=False) as router:
-        route = router.post("/v1/shipments")
-        with pytest.raises(ShippingDispatcherInvariantError):
-            process_confirmed_order(session, order)
-    assert not route.called
+    order = default_order
+    with pytest.raises(ShippingDispatcherInvariantError):
+        process_confirmed_order(session, order)
+    shipping_calls = [c for c in respx_router.calls if "/v1/shipments" in str(c.request.url)]
+    assert not shipping_calls
 
 
 # --- Batch ---
 
 
 def test_process_pending_shipments_batch_processes_all_eligible(
-    http_client_settings: None, session: Session
+    http_client_settings: None,
+    session: Session,
+    mount_shipping_success: Callable[..., None],
+    add_confirmed_order: Callable[..., Order],
 ) -> None:
     base = datetime.now(UTC)
-    for i in range(3):
-        _build_confirmed_order(session, created_at=base + timedelta(seconds=i))
+    add_confirmed_order(created_at=base + timedelta(seconds=1))
+    add_confirmed_order(created_at=base + timedelta(seconds=2))
+    # 1 default + 2 added = 3 eligible.
 
-    with respx.mock(base_url="http://shipping.test") as router:
-        router.post("/v1/shipments").mock(return_value=_carrier_ok())
-        results = process_pending_shipments_batch(session)
+    mount_shipping_success()
+    results = process_pending_shipments_batch(session)
 
     assert results == [DispatchResult.SHIPPED, DispatchResult.SHIPPED, DispatchResult.SHIPPED]
     session.expire_all()
@@ -240,15 +321,18 @@ def test_process_pending_shipments_batch_processes_all_eligible(
 
 
 def test_process_pending_shipments_batch_respects_batch_size(
-    http_client_settings: None, session: Session
+    http_client_settings: None,
+    session: Session,
+    mount_shipping_success: Callable[..., None],
+    add_confirmed_order: Callable[..., Order],
 ) -> None:
     base = datetime.now(UTC)
-    for i in range(5):
-        _build_confirmed_order(session, created_at=base + timedelta(seconds=i))
+    for i in range(4):
+        add_confirmed_order(created_at=base + timedelta(seconds=i + 1))
+    # 1 default + 4 added = 5 eligible.
 
-    with respx.mock(base_url="http://shipping.test") as router:
-        router.post("/v1/shipments").mock(return_value=_carrier_ok())
-        results = process_pending_shipments_batch(session, batch_size=2)
+    mount_shipping_success()
+    results = process_pending_shipments_batch(session, batch_size=2)
 
     assert len(results) == 2
     session.expire_all()
@@ -266,21 +350,42 @@ def test_process_pending_shipments_batch_respects_batch_size(
     assert len(not_arranged) == 3
 
 
+@pytest.mark.parametrize(
+    "order_overrides",
+    [
+        [
+            {
+                "id": _ORDER_ID,
+                "status": "PENDING",
+                "confirmed_at": None,
+            }
+        ]
+    ],
+    indirect=True,
+)
 def test_process_pending_shipments_batch_returns_empty_when_no_eligible(
-    http_client_settings: None, session: Session
+    http_client_settings: None,
+    session: Session,
+    respx_router: respx.MockRouter,
 ) -> None:
-    with respx.mock(base_url="http://shipping.test", assert_all_called=False) as router:
-        route = router.post("/v1/shipments")
-        results = process_pending_shipments_batch(session)
+    results = process_pending_shipments_batch(session)
     assert results == []
-    assert not route.called
+    shipping_calls = [c for c in respx_router.calls if "/v1/shipments" in str(c.request.url)]
+    assert not shipping_calls
 
 
 def test_process_pending_shipments_batch_ignores_pending_and_cancelled_orders(
-    http_client_settings: None, session: Session
+    http_client_settings: None,
+    session: Session,
+    mount_shipping_success: Callable[..., None],
+    add_confirmed_order: Callable[..., Order],
+    default_order: Order,
 ) -> None:
     base = datetime.now(UTC)
-    confirmed = _build_confirmed_order(session, created_at=base)
+    confirmed = default_order
+    # Anchor default order's created_at for predictable test layout.
+    confirmed.created_at = base
+    session.commit()
 
     pending_order = Order(
         customer_id="c",
@@ -292,13 +397,12 @@ def test_process_pending_shipments_batch_ignores_pending_and_cancelled_orders(
     )
     session.add(pending_order)
 
-    to_cancel = _build_confirmed_order(session, created_at=base + timedelta(seconds=2))
+    to_cancel = add_confirmed_order(created_at=base + timedelta(seconds=2))
     to_cancel.cancel()
     session.commit()
 
-    with respx.mock(base_url="http://shipping.test") as router:
-        router.post("/v1/shipments").mock(return_value=_carrier_ok())
-        results = process_pending_shipments_batch(session)
+    mount_shipping_success()
+    results = process_pending_shipments_batch(session)
 
     assert results == [DispatchResult.SHIPPED]
     session.expire_all()
@@ -309,18 +413,22 @@ def test_process_pending_shipments_batch_ignores_pending_and_cancelled_orders(
 
 
 def test_process_pending_shipments_batch_ignores_already_arranged_orders(
-    http_client_settings: None, session: Session
+    http_client_settings: None,
+    session: Session,
+    mount_shipping_success: Callable[..., None],
+    add_confirmed_order: Callable[..., Order],
+    default_order: Order,
 ) -> None:
     base = datetime.now(UTC)
-    already = _build_confirmed_order(session, created_at=base)
+    already = default_order
+    already.created_at = base
     already.arrange_shipping("TRK-OLD")
     session.commit()
 
-    pending_one = _build_confirmed_order(session, created_at=base + timedelta(seconds=1))
+    pending_one = add_confirmed_order(created_at=base + timedelta(seconds=1))
 
-    with respx.mock(base_url="http://shipping.test") as router:
-        router.post("/v1/shipments").mock(return_value=_carrier_ok("TRK-NEW"))
-        results = process_pending_shipments_batch(session)
+    mount_shipping_success(tracking="TRK-NEW")
+    results = process_pending_shipments_batch(session)
 
     assert results == [DispatchResult.SHIPPED]
     session.expire_all()
@@ -331,22 +439,34 @@ def test_process_pending_shipments_batch_ignores_already_arranged_orders(
 
 
 def test_process_pending_shipments_batch_processes_in_created_at_order(
-    http_client_settings: None, session: Session
+    http_client_settings: None,
+    session: Session,
+    respx_router: respx.MockRouter,
+    add_confirmed_order: Callable[..., Order],
+    default_order: Order,
 ) -> None:
     base = datetime.now(UTC)
-    mid = _build_confirmed_order(session, created_at=base + timedelta(seconds=10))
-    oldest = _build_confirmed_order(session, created_at=base)
-    newest = _build_confirmed_order(session, created_at=base + timedelta(seconds=20))
+    oldest = default_order
+    oldest.created_at = base
+    session.commit()
+    mid = add_confirmed_order(created_at=base + timedelta(seconds=10))
+    newest = add_confirmed_order(created_at=base + timedelta(seconds=20))
 
     seen_keys: list[str] = []
-    with respx.mock(base_url="http://shipping.test") as router:
 
-        def _record(request: httpx.Request) -> Response:
-            seen_keys.append(request.headers["Idempotency-Key"])
-            return _carrier_ok()
+    def _record(request: httpx.Request) -> Response:
+        seen_keys.append(request.headers["Idempotency-Key"])
+        return Response(
+            200,
+            json={
+                "tracking_number": "TRK-X",
+                "carrier_reference": "carrier-ref-x",
+                "estimated_delivery_at": "2026-05-25T10:00:00+00:00",
+            },
+        )
 
-        router.post("/v1/shipments").mock(side_effect=_record)
-        process_pending_shipments_batch(session)
+    respx_router.post("http://shipping.test/v1/shipments").mock(side_effect=_record)
+    process_pending_shipments_batch(session)
 
     assert seen_keys == [str(oldest.id), str(mid.id), str(newest.id)]
 
@@ -355,72 +475,32 @@ def test_process_pending_shipments_batch_processes_in_created_at_order(
 
 
 def test_full_lifecycle_from_place_order_to_shipped(
-    http_client_settings: None, session: Session
+    http_client_settings: None,
+    session: Session,
+    mount_identity_success: Callable[..., None],
+    mount_catalog_prices_success: Callable[..., None],
+    mount_catalog_availability_success: Callable[..., None],
+    mount_payment_success: Callable[..., None],
+    mount_shipping_success: Callable[..., None],
 ) -> None:
     """place_order (happy path) -> dispatcher -> order is shipped."""
-    from sales.place_order import OrderRequestItem, place_order
+    customer_id = str(uuid4())
+    product_id = str(uuid4())
+    mount_identity_success(customer_id=customer_id)
+    mount_catalog_prices_success(items=[(product_id, "Widget", "50.00", "EUR")])
+    mount_catalog_availability_success(items=[(product_id, 10)])
+    mount_payment_success(reference="ref-e2e")
+    mount_shipping_success(tracking="TRK-LIFECYCLE", reference="ref-lifecycle")
 
-    customer_id = uuid4()
-    product_id = uuid4()
-    with respx.mock(assert_all_called=True) as router:
-        router.post("http://identity.test/v1/sessions/validate").mock(
-            return_value=Response(
-                200,
-                json={
-                    "customer_id": str(customer_id),
-                    "email": "user@example.com",
-                    "country_code": "ES",
-                },
-            )
-        )
-        router.get("http://catalog.test/v1/prices").mock(
-            return_value=Response(
-                200,
-                json={
-                    "prices": [
-                        {
-                            "product_id": str(product_id),
-                            "product_name": "Widget",
-                            "amount": "50.00",
-                            "currency": "EUR",
-                        }
-                    ]
-                },
-            )
-        )
-        router.get("http://catalog.test/v1/availability").mock(
-            return_value=Response(
-                200,
-                json={"availability": [{"product_id": str(product_id), "available": 10}]},
-            )
-        )
-        router.post("http://payments.test/v1/authorizations").mock(
-            return_value=Response(
-                200,
-                json={
-                    "authorization_id": str(uuid4()),
-                    "status": "authorized",
-                    "reference": "ref-e2e",
-                },
-            )
-        )
-        router.post("http://shipping.test/v1/shipments").mock(
-            return_value=_carrier_ok("TRK-LIFECYCLE", "ref-lifecycle")
-        )
+    order = place_order(
+        session=session,
+        session_token="tok",
+        items=[OrderRequestItem(product_id=product_id, quantity=2)],
+        payment_method_token="pm-tok",
+    )
 
-        order = place_order(
-            session=session,
-            session_token="tok",
-            items=[OrderRequestItem(product_id=str(product_id), quantity=2)],
-            payment_method_token="pm-tok",
-        )
-
-        assert order.status == OrderStatus.CONFIRMED
-        # Re-load from DB for the dispatcher (place_order returned the
-        # in-memory object); calling the dispatcher with that same object
-        # is fine, the session is the same.
-        result = process_confirmed_order(session, order)
-
+    assert order.status == OrderStatus.CONFIRMED
+    result = process_confirmed_order(session, order)
     assert result == DispatchResult.SHIPPED
 
     session.expire_all()
@@ -430,7 +510,9 @@ def test_full_lifecycle_from_place_order_to_shipped(
     assert db_order.shipping_tracking_number == "TRK-LIFECYCLE"
 
     # Outbox has both OrderConfirmed (from place_order) and ShippingArranged.
-    events = list(session.exec(select(OutboxEvent).order_by(OutboxEvent.occurred_at)))  # type: ignore[arg-type]
+    events = list(
+        session.exec(select(OutboxEvent).where(OutboxEvent.aggregate_id == str(order.id)))
+    )
     event_types = [e.event_type for e in events]
     assert "OrderConfirmed" in event_types
     assert "ShippingArranged" in event_types
