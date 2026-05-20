@@ -17,6 +17,6 @@ python_test_utils(
         "3rdparty/python:dev#pytest",
         "3rdparty/python:dev#fakeredis",
         "3rdparty/python:reqs#sqlmodel",
-        "tests/data:data",
+        "tests/unit/data:data",
     ],
 )
