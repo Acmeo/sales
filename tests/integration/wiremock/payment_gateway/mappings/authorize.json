@@ -1,0 +1,19 @@
+{
+  "mappings": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "/v1/authorizations"
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": {
+          "authorization_id": "auth-integration-001",
+          "status": "authorized",
+          "reference": "gw-ref-integration"
+        }
+      }
+    }
+  ]
+}

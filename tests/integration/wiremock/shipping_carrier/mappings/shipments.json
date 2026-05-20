@@ -1,0 +1,19 @@
+{
+  "mappings": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "/v1/shipments"
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": {
+          "tracking_number": "TRK-INT-001",
+          "carrier_reference": "carrier-ref-integration",
+          "estimated_delivery_at": "2026-06-01T10:00:00+00:00"
+        }
+      }
+    }
+  ]
+}

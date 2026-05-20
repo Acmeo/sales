@@ -1,0 +1,19 @@
+{
+  "mappings": [
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/v1/availability"
+      },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "jsonBody": {
+          "availability": [
+            { "product_id": "prod-001", "available": 100 }
+          ]
+        }
+      }
+    }
+  ]
+}

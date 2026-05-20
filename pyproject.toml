@@ -18,9 +18,21 @@ strict = true
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["sqlmodel", "sqlmodel.*", "alembic", "alembic.*", "fakeredis", "fakeredis.*"]
+module = [
+    "sqlmodel",
+    "sqlmodel.*",
+    "alembic",
+    "alembic.*",
+    "fakeredis",
+    "fakeredis.*",
+    "testcontainers",
+    "testcontainers.*",
+]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests/unit", "tests/integration"]
+markers = [
+    "integration: requires docker-compose stack with Postgres, Redis, and WireMock",
+]

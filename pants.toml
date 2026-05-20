@@ -32,5 +32,19 @@ install_from_resolve = "python-dev"
 [tailor]
 ignore_paths = ["alembic/**"]
 
+[test]
+# testcontainers (used by tests/integration/) needs to reach the Docker daemon
+# from inside the pytest sandbox. Pass through the env vars that locate the
+# Docker socket (especially on macOS, where Docker Desktop typically points
+# DOCKER_HOST at ~/.docker/run/docker.sock rather than /var/run/docker.sock).
+extra_env_vars = [
+    "DOCKER_HOST",
+    "DOCKER_TLS_VERIFY",
+    "DOCKER_CERT_PATH",
+    "HOME",
+    "PATH",
+    "USER",
+]
+
 [anonymous-telemetry]
 enabled = false

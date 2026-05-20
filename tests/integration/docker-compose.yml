@@ -1,0 +1,129 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sales
+      POSTGRES_PASSWORD: sales
+      POSTGRES_DB: sales
+    # High-numbered host port to avoid clashing with other local stacks
+    # that bind the standard 5432.
+    ports:
+      - "25432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sales -d sales"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "26379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  wiremock-catalog:
+    image: wiremock/wiremock:3.9.1
+    volumes:
+      - ./wiremock/catalog/mappings:/home/wiremock/mappings:ro
+    command: ["--port", "8080", "--global-response-templating"]
+    ports:
+      - "28081:8080"
+
+  wiremock-identity:
+    image: wiremock/wiremock:3.9.1
+    volumes:
+      - ./wiremock/identity/mappings:/home/wiremock/mappings:ro
+    command: ["--port", "8080", "--global-response-templating"]
+    ports:
+      - "28082:8080"
+
+  wiremock-payment:
+    image: wiremock/wiremock:3.9.1
+    volumes:
+      - ./wiremock/payment_gateway/mappings:/home/wiremock/mappings:ro
+    command: ["--port", "8080", "--global-response-templating"]
+    ports:
+      - "28083:8080"
+
+  wiremock-shipping:
+    image: wiremock/wiremock:3.9.1
+    volumes:
+      - ./wiremock/shipping_carrier/mappings:/home/wiremock/mappings:ro
+    command: ["--port", "8080", "--global-response-templating"]
+    ports:
+      - "28084:8080"
+
+  migrate:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    environment: &sales_env
+      SALES_DATABASE_URL: postgresql+psycopg://sales:sales@postgres:5432/sales
+      SALES_CATALOG_BASE_URL: http://wiremock-catalog:8080
+      SALES_IDENTITY_BASE_URL: http://wiremock-identity:8080
+      SALES_PAYMENT_GATEWAY_BASE_URL: http://wiremock-payment:8080
+      SALES_SHIPPING_CARRIER_BASE_URL: http://wiremock-shipping:8080
+      SALES_REDIS_URL: redis://redis:6379/0
+      SALES_OUTBOX_STREAM_PREFIX: sales
+      SALES_API_HOST: 0.0.0.0
+      SALES_API_PORT: "8000"
+      SALES_PAYMENT_HANDLER_POLL_INTERVAL_SECONDS: "1.0"
+      SALES_OUTBOX_RELAY_POLL_INTERVAL_SECONDS: "0.5"
+      SALES_SHIPPING_DISPATCHER_POLL_INTERVAL_SECONDS: "1.0"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["alembic", "upgrade", "head"]
+
+  sales-api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    environment: *sales_env
+    ports:
+      - "28000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  payment-handler:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    environment: *sales_env
+    command: ["python", "-m", "sales.processes.payment_handler"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  outbox-relay:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    environment: *sales_env
+    command: ["python", "-m", "sales.processes.outbox_relay"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  shipping-dispatcher:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    environment: *sales_env
+    command: ["python", "-m", "sales.processes.shipping_dispatcher"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
