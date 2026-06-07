@@ -58,9 +58,7 @@ services:
       - "28084:8080"
 
   migrate:
-    build:
-      context: ../..
-      dockerfile: Dockerfile
+    image: sales-migrate:latest
     environment: &sales_env
       SALES_DATABASE_URL: postgresql+psycopg://sales:sales@postgres:5432/sales
       SALES_CATALOG_BASE_URL: http://wiremock-catalog:8080
@@ -77,12 +75,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    command: ["alembic", "upgrade", "head"]
 
   sales-api:
-    build:
-      context: ../..
-      dockerfile: Dockerfile
+    image: sales-api:latest
     environment: *sales_env
     ports:
       - "28000:8000"
@@ -93,11 +88,8 @@ services:
         condition: service_healthy
 
   payment-handler:
-    build:
-      context: ../..
-      dockerfile: Dockerfile
+    image: sales-payment-handler:latest
     environment: *sales_env
-    command: ["python", "-m", "sales.processes.payment_handler"]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -105,11 +97,8 @@ services:
         condition: service_healthy
 
   outbox-relay:
-    build:
-      context: ../..
-      dockerfile: Dockerfile
+    image: sales-outbox-relay:latest
     environment: *sales_env
-    command: ["python", "-m", "sales.processes.outbox_relay"]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -117,11 +106,8 @@ services:
         condition: service_healthy
 
   shipping-dispatcher:
-    build:
-      context: ../..
-      dockerfile: Dockerfile
+    image: sales-shipping-dispatcher:latest
     environment: *sales_env
-    command: ["python", "-m", "sales.processes.shipping_dispatcher"]
     depends_on:
       migrate:
         condition: service_completed_successfully

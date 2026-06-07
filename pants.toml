@@ -3,10 +3,16 @@ pants_version = "2.31.0"
 
 backend_packages = [
     "pants.backend.python",
+    "pants.backend.docker",
     "pants.backend.experimental.python.lint.ruff.check",
     "pants.backend.experimental.python.lint.ruff.format",
     "pants.backend.python.typecheck.mypy",
 ]
+
+[docker]
+# Pass PATH so docker can locate credential helpers (docker-credential-osxkeychain
+# on macOS Docker Desktop / Rancher) when pulling base images during build.
+env_vars = ["PATH", "HOME", "DOCKER_CONFIG"]
 
 [source]
 root_patterns = ["/src", "/tests"]

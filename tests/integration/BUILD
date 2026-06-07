@@ -9,6 +9,14 @@ files(
     ],
 )
 
+_SALES_IMAGES = [
+    "src/sales/processes:sales_api_image",
+    "src/sales/processes:payment_handler_image",
+    "src/sales/processes:outbox_relay_image",
+    "src/sales/processes:shipping_dispatcher_image",
+    "src/sales/processes:migrate_image",
+]
+
 python_test_utils(
     name="test_utils",
     resolve="python-dev",
@@ -20,7 +28,6 @@ python_test_utils(
         "3rdparty/python:reqs#psycopg",
         "3rdparty/python:reqs#redis",
         ":compose_files",
-        "//:docker_build_context",
     ],
 )
 
@@ -35,6 +42,9 @@ python_tests(
         "3rdparty/python:reqs#psycopg",
         "3rdparty/python:reqs#redis",
         ":compose_files",
-        "//:docker_build_context",
     ],
+    # Pants packages these docker_image targets (building them in the local
+    # Docker daemon) before running the tests; docker-compose then pulls
+    # them by tag.
+    runtime_package_dependencies=_SALES_IMAGES,
 )

@@ -28,11 +28,14 @@ WIREMOCK_SHIPPING = "http://localhost:28084"
 
 @pytest.fixture(scope="session")
 def compose() -> Iterator[DockerCompose]:
+    # docker-compose.yml references images by tag (sales-*:latest). Pants
+    # builds them ahead of the test via `runtime_package_dependencies` on
+    # the python_tests target.
     with DockerCompose(
         str(_COMPOSE_DIR),
         compose_file_name="docker-compose.yml",
         pull=False,
-        build=True,
+        build=False,
     ) as c:
         # Wait for sales-api readiness. It depends on migrate, which depends
         # on postgres healthy. When ready, all four processes are up.

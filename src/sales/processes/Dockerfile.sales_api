@@ -1,0 +1,7 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+
+COPY src.sales.processes/sales_api_bin.pex/ /app/sales_api_bin.pex/
+
+ENTRYPOINT ["/app/sales_api_bin.pex/__main__.py"]

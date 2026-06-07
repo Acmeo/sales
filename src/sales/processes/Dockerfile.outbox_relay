@@ -1,0 +1,7 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+
+COPY src.sales.processes/outbox_relay_bin.pex/ /app/outbox_relay_bin.pex/
+
+ENTRYPOINT ["/app/outbox_relay_bin.pex/__main__.py"]
