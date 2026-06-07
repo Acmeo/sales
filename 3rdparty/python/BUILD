@@ -5,6 +5,7 @@ python_requirements(
     module_mapping={
         "sqlmodel": ["sqlmodel", "sqlalchemy"],
         "pydantic": ["pydantic", "pydantic_core"],
+        "pydantic-settings": ["pydantic_settings"],
         "psycopg": ["psycopg"],
     },
 )

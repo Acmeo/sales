@@ -1,13 +1,13 @@
 python_sources(
     name="sales",
     resolve=parametrize("python-default", "python-dev"),
-    dependencies=[
-        "3rdparty/python:reqs#fastapi",
-        "3rdparty/python:reqs#sqlmodel",
-        "3rdparty/python:reqs#pydantic",
-        "3rdparty/python:reqs#pydantic-settings",
-        "3rdparty/python:reqs#psycopg",
-        "3rdparty/python:reqs#alembic",
-        "3rdparty/python:reqs#redis",
-    ],
+    # Per-file requirements are resolved via Pants import inference using
+    # the module_mapping in 3rdparty/python/BUILD. Overrides below cover
+    # runtime-only deps that inference cannot see.
+    overrides={
+        # SQLAlchemy loads the psycopg driver dynamically from the
+        # "postgresql+psycopg://" URL scheme; no explicit `import psycopg`
+        # in db.py for inference to pick up.
+        "db.py": {"dependencies": ["3rdparty/python:reqs#psycopg"]},
+    },
 )

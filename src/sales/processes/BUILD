@@ -1,11 +1,9 @@
 python_sources(
     name="processes",
     resolve="python-default",
-    dependencies=[
-        "src/sales:sales@resolve=python-default",
-        "3rdparty/python:reqs#uvicorn",
-        "3rdparty/python:reqs#redis",
-    ],
+    # Per-file deps resolved via Pants import inference. Each entry point
+    # only pulls the wheels its module (and the modules it imports)
+    # actually use.
 )
 
 pex_binary(
@@ -52,10 +50,20 @@ pex_binary(
     name="migrate_bin",
     entry_point="alembic.config:main",
     resolve="python-default",
-    # env.py imports sales.config and sales.models.*; sqlmodel + psycopg are
-    # pulled in transitively. Declared explicitly because the entry point
-    # only infers alembic itself.
-    dependencies=["src/sales:sales@resolve=python-default"],
+    # alembic/env.py is loaded by Alembic from disk (files() target), so
+    # Pants cannot infer its imports. Declare the runtime deps env.py
+    # requires explicitly:
+    #   from sales.config import get_settings
+    #   from sales.models import inventory_reservation, order, outbox, payment_record
+    #   from sqlmodel import SQLModel
+    #   from sqlalchemy import engine_from_config, pool
+    # psycopg is the postgres driver loaded dynamically by SQLAlchemy.
+    dependencies=[
+        "src/sales/config.py@resolve=python-default",
+        "src/sales/models@resolve=python-default",
+        "3rdparty/python:reqs#sqlmodel",
+        "3rdparty/python:reqs#psycopg",
+    ],
     execution_mode="venv",
     layout="packed",
     include_tools=False,
