@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Only one CI run per ref at a time; cancel superseded PR runs.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Lint, type-check, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Pants (with cache)
+        uses: pantsbuild/actions/init-pants@v9
+        with:
+          # Bump this when you want to force-bust the Pants cache.
+          gha-cache-key: v0-${{ runner.os }}
+          # Invalidates named_caches (pex/pip resolves) when lockfiles change.
+          named-caches-hash: ${{ hashFiles('3rdparty/python/*.lock') }}
+
+      - name: Lint (ruff)
+        run: pants lint ::
+
+      - name: Type-check (mypy)
+        run: pants check ::
+
+      # Integration tests use testcontainers to spin up postgres + redis +
+      # WireMocks, and `runtime_package_dependencies` triggers Pants to
+      # build the 5 sales-* docker images into the local Docker daemon
+      # ahead of the pytest run.
+      - name: Test (unit + integration)
+        run: pants test ::

@@ -1,0 +1,84 @@
+name: Release
+
+# Triggered when a GitHub Release is published from the UI/API. The
+# Release's tag (e.g. "v1.2.3") drives the image tags pushed to ghcr.io.
+on:
+  release:
+    types: [published]
+
+jobs:
+  publish-images:
+    name: Build and publish 5 process images to ghcr.io
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write     # required to push to ghcr.io
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Pants (with cache)
+        uses: pantsbuild/actions/init-pants@v9
+        with:
+          gha-cache-key: v0-${{ runner.os }}
+          named-caches-hash: ${{ hashFiles('3rdparty/python/*.lock') }}
+
+      - name: Log in to ghcr.io
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Validate the release tag against semver vX.Y.Z[-pre] and derive
+      # the image tag set. Stable releases get version + minor + major +
+      # latest. Pre-releases (vX.Y.Z-rc1, etc.) get only the exact
+      # version, so :latest never floats to an unreleased build.
+      - name: Derive image tags from release tag
+        id: tags
+        run: |
+          set -euo pipefail
+          ref="${GITHUB_REF_NAME}"
+          version="${ref#v}"
+          if [[ ! "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Release tag '${ref}' is not semver (expected vX.Y.Z[-pre])"
+            exit 1
+          fi
+          major="${BASH_REMATCH[1]}"
+          minor="${BASH_REMATCH[2]}"
+          prerelease="${BASH_REMATCH[4]:-}"
+          if [[ -n "$prerelease" ]]; then
+            tags="$version"
+          else
+            tags="$version ${major}.${minor} ${major} latest"
+          fi
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+          echo "Will push tags: ${tags}"
+
+      - name: Build all 5 sales-* docker images via Pants
+        run: pants package src/sales/processes::
+
+      - name: Tag and push to ghcr.io
+        env:
+          OWNER: ${{ github.repository_owner }}
+          TAGS: ${{ steps.tags.outputs.tags }}
+        run: |
+          set -euo pipefail
+          # ghcr.io paths are lower-case, but github.repository_owner can
+          # be mixed case for users (orgs are normalized). Force lower.
+          owner_lc="${OWNER,,}"
+          images=(
+            sales-api
+            sales-payment-handler
+            sales-outbox-relay
+            sales-shipping-dispatcher
+            sales-migrate
+          )
+          for img in "${images[@]}"; do
+            for tag in $TAGS; do
+              full="ghcr.io/${owner_lc}/${img}:${tag}"
+              docker tag "${img}:latest" "${full}"
+              docker push "${full}"
+              echo "pushed ${full}"
+            done
+          done
