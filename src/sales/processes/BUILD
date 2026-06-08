@@ -13,7 +13,10 @@ pex_binary(
     execution_mode="venv",
     layout="packed",
     include_tools=False,
-    complete_platforms=["//build-support/complete_platforms:linux_aarch64_py312"],
+    complete_platforms=[
+        "//build-support/complete_platforms:linux_amd64_py312",
+        "//build-support/complete_platforms:linux_aarch64_py312",
+    ],
 )
 
 pex_binary(
@@ -23,7 +26,10 @@ pex_binary(
     execution_mode="venv",
     layout="packed",
     include_tools=False,
-    complete_platforms=["//build-support/complete_platforms:linux_aarch64_py312"],
+    complete_platforms=[
+        "//build-support/complete_platforms:linux_amd64_py312",
+        "//build-support/complete_platforms:linux_aarch64_py312",
+    ],
 )
 
 pex_binary(
@@ -33,7 +39,10 @@ pex_binary(
     execution_mode="venv",
     layout="packed",
     include_tools=False,
-    complete_platforms=["//build-support/complete_platforms:linux_aarch64_py312"],
+    complete_platforms=[
+        "//build-support/complete_platforms:linux_amd64_py312",
+        "//build-support/complete_platforms:linux_aarch64_py312",
+    ],
 )
 
 pex_binary(
@@ -43,7 +52,10 @@ pex_binary(
     execution_mode="venv",
     layout="packed",
     include_tools=False,
-    complete_platforms=["//build-support/complete_platforms:linux_aarch64_py312"],
+    complete_platforms=[
+        "//build-support/complete_platforms:linux_amd64_py312",
+        "//build-support/complete_platforms:linux_aarch64_py312",
+    ],
 )
 
 pex_binary(
@@ -67,7 +79,10 @@ pex_binary(
     execution_mode="venv",
     layout="packed",
     include_tools=False,
-    complete_platforms=["//build-support/complete_platforms:linux_aarch64_py312"],
+    complete_platforms=[
+        "//build-support/complete_platforms:linux_amd64_py312",
+        "//build-support/complete_platforms:linux_aarch64_py312",
+    ],
 )
 
 docker_image(
