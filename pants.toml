@@ -14,6 +14,18 @@ backend_packages = [
 # on macOS Docker Desktop / Rancher) when pulling base images during build.
 env_vars = ["PATH", "HOME", "DOCKER_CONFIG"]
 
+# Forward these env vars into every `docker build` as `--build-arg`.
+# Bare names (no `=value`) tell Pants to read the value from the
+# environment; CI and the Makefile always set them. When unset (e.g.
+# `pants package ...` invoked directly), the matching `ARG ...=default`
+# lines in each Dockerfile provide self-describing fallbacks ("dev",
+# "local", "unknown"). Each Dockerfile stamps the values into OCI labels.
+build_args = [
+    "VERSION",
+    "GIT_SHA",
+    "BUILD_DATE",
+]
+
 [source]
 root_patterns = ["/src", "/tests"]
 

@@ -55,8 +55,20 @@ jobs:
           echo "tags=${tags}" >> "$GITHUB_OUTPUT"
           echo "Will push tags: ${tags}"
 
+      # Resolve build metadata once. VERSION delegates to scripts/version.sh
+      # which, on a release event, returns the tag without leading `v`
+      # (e.g. "1.2.3"). pants.toml [docker].build_args forwards these env
+      # vars into every `docker build` so they land as OCI labels.
+      - name: Resolve image metadata
+        run: |
+          {
+            echo "VERSION=$(./scripts/version.sh)"
+            echo "GIT_SHA=${GITHUB_SHA}"
+            echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_ENV"
+
       - name: Build all 5 sales-* docker images via Pants
-        run: pants package src/sales/processes::
+        run: "pants package src/sales/processes::"
 
       - name: Tag and push to ghcr.io
         env:

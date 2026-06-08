@@ -1,6 +1,11 @@
+# The project version is NOT declared here. The git tag is the source of
+# truth; scripts/version.sh derives the value used as the image tag on
+# release (e.g. `v1.2.3` -> `1.2.3`) and as the `org.opencontainers.image.version`
+# label otherwise. Use `git describe --tags` to discover the version of a
+# given checkout.
 [project]
 name = "sales"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Sales attributive totality of the e-commerce reference implementation. Hosts the sales-api, payment-handler, outbox-relay, and shipping-dispatcher processes."
 requires-python = ">=3.12,<3.13"
 

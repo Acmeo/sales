@@ -13,6 +13,15 @@ IMAGES := \
   src/sales/processes:shipping_dispatcher_image \
   src/sales/processes:migrate_image
 
+# OCI label inputs forwarded into every `docker build` via the
+# `[docker].build_args` block in pants.toml. Computed lazily (`=`, not
+# `:=`) so they only run when an image-building target actually needs
+# them — `make lint` shouldn't shell out to git.
+VERSION = $(shell ./scripts/version.sh)
+GIT_SHA = $(shell git rev-parse HEAD 2>/dev/null || echo local)
+BUILD_DATE = $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+BUILD_ENV = VERSION="$(VERSION)" GIT_SHA="$(GIT_SHA)" BUILD_DATE="$(BUILD_DATE)"
+
 .DEFAULT_GOAL := help
 
 .PHONY: help
@@ -41,7 +50,7 @@ check: ## Static type-check (mypy)
 
 .PHONY: test
 test: ## Run all tests (unit + integration)
-	$(PANTS) test ::
+	$(BUILD_ENV) $(PANTS) test ::
 
 .PHONY: test-unit
 test-unit: ## Run unit tests only
@@ -49,7 +58,7 @@ test-unit: ## Run unit tests only
 
 .PHONY: test-integration
 test-integration: ## Run integration tests (builds docker images first via Pants)
-	$(PANTS) test tests/integration::
+	$(BUILD_ENV) $(PANTS) test tests/integration::
 
 # --- Packaging --------------------------------------------------------------
 
@@ -62,12 +71,16 @@ pex: ## Build all pex_binary artifacts under dist/
 	                 src/sales/processes:migrate_bin
 
 .PHONY: images
-images: ## Build the 5 docker images in the local daemon
-	$(PANTS) package $(IMAGES)
+images: ## Build the 5 docker images in the local daemon (with OCI labels)
+	$(BUILD_ENV) $(PANTS) package $(IMAGES)
 
 .PHONY: package
-package: ## Build every packageable target (pex + docker images)
-	$(PANTS) package $(PROCESSES_TGT)
+package: ## Build every packageable target (pex + docker images, with OCI labels)
+	$(BUILD_ENV) $(PANTS) package $(PROCESSES_TGT)
+
+.PHONY: version
+version: ## Print the version that would be stamped into images
+	@./scripts/version.sh; echo
 
 .PHONY: images-sizes
 images-sizes: ## Show built sales-* image sizes

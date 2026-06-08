@@ -27,15 +27,28 @@ jobs:
           # Invalidates named_caches (pex/pip resolves) when lockfiles change.
           named-caches-hash: ${{ hashFiles('3rdparty/python/*.lock') }}
 
+      # Computed once and exported for the rest of the job. VERSION uses
+      # `git describe --tags --always --dirty` (CI builds are non-release
+      # by construction). GIT_SHA is the exact commit. BUILD_DATE is UTC
+      # RFC3339. The pants.toml `[docker].build_args` block forwards these
+      # to every `docker build` so the resulting images carry OCI labels.
+      - name: Resolve image metadata
+        run: |
+          {
+            echo "VERSION=$(./scripts/version.sh)"
+            echo "GIT_SHA=${GITHUB_SHA}"
+            echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_ENV"
+
       - name: Lint (ruff)
-        run: pants lint ::
+        run: "pants lint ::"
 
       - name: Type-check (mypy)
-        run: pants check ::
+        run: "pants check ::"
 
       # Integration tests use testcontainers to spin up postgres + redis +
       # WireMocks, and `runtime_package_dependencies` triggers Pants to
       # build the 5 sales-* docker images into the local Docker daemon
       # ahead of the pytest run.
       - name: Test (unit + integration)
-        run: pants test ::
+        run: "pants test ::"

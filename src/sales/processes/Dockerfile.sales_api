@@ -4,4 +4,14 @@ WORKDIR /app
 
 COPY src.sales.processes/sales_api_bin.pex/ /app/sales_api_bin.pex/
 
+# OCI labels are declared after COPY so version-related cache busts
+# (every commit changes GIT_SHA) don't invalidate the heavier pex layer.
+ARG VERSION=dev
+ARG GIT_SHA=local
+ARG BUILD_DATE=unknown
+LABEL org.opencontainers.image.title="sales-api" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${GIT_SHA}" \
+      org.opencontainers.image.created="${BUILD_DATE}"
+
 ENTRYPOINT ["/app/sales_api_bin.pex/__main__.py"]
