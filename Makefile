@@ -17,10 +17,18 @@ IMAGES := \
 # `[docker].build_args` block in pants.toml. Computed lazily (`=`, not
 # `:=`) so they only run when an image-building target actually needs
 # them — `make lint` shouldn't shell out to git.
+#
+# BUILD_DATE is intentionally NOT set here: stamping the current second
+# into a LABEL invalidates Pants's docker_image action cache on every
+# invocation, producing a new image hash and orphaning the previous tag
+# as a `<none>` dangling image (5 per build). The CI release workflow
+# sets BUILD_DATE itself; locally the Dockerfile default ("unknown") is
+# good enough for a label that says "this was built on a laptop". The
+# remaining args change at most once per commit, so identical code →
+# identical image hash → no dangling.
 VERSION = $(shell ./scripts/version.sh)
 GIT_SHA = $(shell git rev-parse HEAD 2>/dev/null || echo local)
-BUILD_DATE = $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
-BUILD_ENV = VERSION="$(VERSION)" GIT_SHA="$(GIT_SHA)" BUILD_DATE="$(BUILD_DATE)"
+BUILD_ENV = VERSION="$(VERSION)" GIT_SHA="$(GIT_SHA)"
 
 .DEFAULT_GOAL := help
 
@@ -118,3 +126,10 @@ ci: lint check test ## Lint + type-check + all tests (what CI runs)
 .PHONY: clean
 clean: ## Remove dist/ and Pants's local pidfile dir
 	rm -rf dist/ .pids/
+
+.PHONY: prune-images
+prune-images: ## Remove dangling (`<none>`) docker images orphaned by prior rebuilds
+	@before=$$(docker images -f "dangling=true" -q | wc -l | tr -d ' '); \
+	if [ "$$before" -eq 0 ]; then echo "no dangling images"; else \
+	  docker image prune -f >/dev/null && echo "removed $$before dangling image(s)"; \
+	fi
