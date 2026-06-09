@@ -157,3 +157,17 @@ prune-images: ## Remove dangling sales-* docker images orphaned by prior rebuild
 	  docker image prune -f --filter "label=org.opencontainers.image.title=$$title" >/dev/null 2>&1 || true; \
 	done; \
 	if [ "$$total" -eq 0 ]; then echo "no dangling sales images"; else echo "removed $$total dangling sales image(s)"; fi
+
+.PHONY: clean-images
+clean-images: ## Remove ALL sales-* docker images from the local daemon (tagged + dangling, any tag including ghcr.io)
+	@total=0; \
+	for title in $(_SALES_IMAGE_TITLES); do \
+	  ids=$$(docker images --filter "label=org.opencontainers.image.title=$$title" -q | sort -u); \
+	  if [ -n "$$ids" ]; then \
+	    count=$$(echo "$$ids" | wc -l | tr -d ' '); \
+	    docker rmi -f $$ids >/dev/null 2>&1 || true; \
+	    total=$$((total + count)); \
+	  fi; \
+	done; \
+	if [ "$$total" -eq 0 ]; then echo "no sales images to remove"; else echo "removed $$total sales image(s)"; fi
+	$(_PRUNE_SALES_DANGLING)
