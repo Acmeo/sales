@@ -1,12 +1,38 @@
 # Sales
 
 This repository is the **Sales attributive totality** of an e-commerce reference
-implementation accompanying a published article series on distributed systems
-architecture.
+implementation accompanying a six-article series on distributed systems
+architecture. The series argues that most distributed systems are *attributive
+totalities* — their parts only acquire meaning in relation to the whole — and
+that the canonical microservices reparto routinely confuses them with
+*distributive totalities* (sets of independent peers). The reference shows what
+the right cut looks like, end to end, for the `place_order` flow of an
+e-commerce. The full list of articles is at the bottom of this README.
 
 It hosts the use case of placing an order — covering order management, payment,
 inventory reservation, pricing, tax, and shipping handoff — as a single coherent
 totality, not as a constellation of independent microservices.
+
+## Where this repo sits in the series
+
+Sales is the **central attributive totality** of the e-commerce. Its formal
+parts (Order, Payment, Inventory reservation, Pricing application, Tax
+calculation, shipping handoff) only acquire meaning together: an order without a
+payment is not an order; a payment without a stock reservation has no business
+existing; pricing rules and tax calculation are in-process modules of Sales, not
+standalone services. These parts share a single evolutionary clock — they
+version together, release together, refactor together — which is why the
+repository is one. The four runtime processes exist because operational
+pressure varies across them (load profile, security isolation for payment,
+asynchronous workloads), not because they are four things.
+
+The articles describe what disappears when the cut is made here: no saga
+between Order/Payment/Inventory, no internal outbox between Sales' processes
+(only the outbox at the broker boundary survives, where Sales publishes to
+*other* totalities), no compensation cascade, no reconciliation between
+internal aggregates. The only compensation in the flow is against the external
+payment gateway — which is a third party, not a fragment of Sales artificially
+separated from it.
 
 ## Four processes, one repository
 
@@ -69,25 +95,45 @@ pants test ::
 
 (There are no tests yet — they will arrive in later prompts of the series.)
 
-## The seven-repository system
+## The eight-repository reference
 
-This repo is one of seven independent repositories making up the reference
-implementation:
+This repo is one of eight independent repositories making up the reference
+implementation. They cleave along the **formal** / **material** distinction the
+fourth article makes explicit — formal parts constitute the e-commerce's
+identity; material parts sustain it without constituting it.
 
-- **sales** — this repository: the Sales totality.
-- **catalog** — separate totality serving prices and availability over HTTP.
-- **identity** — separate totality validating user sessions over HTTP.
-- **notifications** — separate totality consuming Sales events asynchronously.
-- **analytics** — separate totality consuming Sales events asynchronously.
-- **fake-payment-gateway** — configurable fake of an external payment gateway
-  (a third-party component, not an internal totality).
-- **place-order-integration** — orchestration (docker-compose) and end-to-end
-  integration tests exercising the whole system.
+Formal parts (each its own totality at its own cut, formal part from the
+e-commerce cut):
 
-Each repository has its own lifecycle, its own CI, and its own Docker image
-builds. They share no parent directory in the source tree.
+- **sales** — this repository: the central Sales totality.
+- **catalog** — product master data; read by Sales over HTTP.
+- **identity** — customers and session validation; read by Sales over HTTP.
+- **notifications** — downstream projection consumer of the Sales outbox.
+- **analytics** — downstream projection consumer of the Sales outbox.
+
+Material parts (third parties from our cut, modelled as deliberate fakes):
+
+- **fake-payment-gateway** — stand-in for an external payment provider.
+- **fake-shipping-carrier** — stand-in for an external shipping carrier.
+
+Integration:
+
+- **place-order-integration** — wires everything together on real
+  infrastructure (Postgres, Redis) and runs the end-to-end suite that
+  exercises the three asymmetries the cut needs to handle.
+
+Each repository has its own lifecycle, its own CI, and its own image builds.
+They share no parent directory in the source tree.
 
 ## Article series
 
-The article series this implementation accompanies will be linked here once
-published: _TBD_.
+The implementation accompanies a six-article series by Alberto Casado Martin.
+URLs will be filled in once each is published; for now the placeholders are
+`TODO-article-N-url`, search-and-replaceable.
+
+1. [The Illusion of Microservices Independence](TODO-article-1-url)
+2. [Is Going Back to Monoliths Really the Solution?](TODO-article-2-url)
+3. [The Forgotten Transition: From Analysis to Design, in a Field That Stopped Asking](TODO-article-3-url)
+4. [The Illusion of Method: How Domain-Driven Design Hides the Question It Claims to Answer](TODO-article-4-url)
+5. [Place Order: Anatomy of a Bad Cut](TODO-article-5-url)
+6. [Place Order: A Cut That Holds](TODO-article-6-url)
