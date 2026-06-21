@@ -21,7 +21,7 @@ exposes pure orchestration functions for testability.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
 from sqlmodel import Session, select
@@ -40,6 +40,7 @@ from sales.models import (
     enqueue_event,
     load_order_by_id,
     load_reservations_for_order,
+    release_stock,
 )
 
 
@@ -109,16 +110,40 @@ def process_pending_payment(session: Session, payment: PaymentRecord) -> Process
     return ProcessResult.CONFIRMED
 
 
+# Grace window: the handler ignores PaymentRecord rows that are younger
+# than this. sales-api creates the row as PENDING and *then* calls the
+# gateway out-of-transaction; without a grace window, the handler can
+# pick up that same row mid-call and race sales-api to the next
+# transition. The gateway's Idempotency-Key prevents double charge, but
+# nothing prevents both sides from attempting the follow-up DB
+# transition. A simple age filter is enough for this reference: if a
+# row is older than this window, sales-api must have either committed a
+# terminal transition (in which case status != PENDING and we skip it
+# anyway) or crashed before doing so (in which case handing it to the
+# handler is exactly the recovery semantics we want). A real deployment
+# may prefer a lease column (processing_by / processing_until); the
+# simpler choice keeps the demo small while making the race safe in
+# practice. Kept generous (10s) so a slow gateway call inside sales-api
+# never collides with the handler.
+PENDING_PAYMENT_GRACE_SECONDS = 10
+
+
 def process_pending_payments_batch(session: Session, batch_size: int = 10) -> list[ProcessResult]:
-    """Scan PENDING payments and process each in turn.
+    """Scan PENDING payments older than the grace window and process them.
 
     Uses SELECT FOR UPDATE SKIP LOCKED to allow multiple handler
     replicas without conflict (Postgres). SQLite ignores the clause
     silently; tests assume a single handler.
+
+    The created_at filter is what keeps sales-api and the handler from
+    racing each other on the same PaymentRecord -- see the comment on
+    PENDING_PAYMENT_GRACE_SECONDS above.
     """
+    cutoff = datetime.now(UTC) - timedelta(seconds=PENDING_PAYMENT_GRACE_SECONDS)
     stmt = (
         select(PaymentRecord)
         .where(PaymentRecord.status == PaymentStatus.PENDING)
+        .where(PaymentRecord.created_at < cutoff)
         .order_by(PaymentRecord.created_at)  # type: ignore[arg-type]
         .limit(batch_size)
         .with_for_update(skip_locked=True)
@@ -179,6 +204,13 @@ def _apply_cancellation(
     payment.fail(decline_reason)
     for reservation in reservations:
         reservation.release()
+        # Return the previously decremented Sales-internal stock so the
+        # cancelled order does not eat into future placement capacity.
+        release_stock(
+            session,
+            product_id=reservation.product_id,
+            quantity=reservation.quantity,
+        )
     order.cancel()
     enqueue_event(
         session,

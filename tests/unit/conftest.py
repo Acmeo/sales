@@ -16,10 +16,12 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
 # Import model modules so SQLModel.metadata is populated before create_all.
+import sales.models.client_request_idempotency  # noqa: F401
 import sales.models.inventory_reservation  # noqa: F401
 import sales.models.order  # noqa: F401
 import sales.models.outbox  # noqa: F401
 import sales.models.payment_record  # noqa: F401
+import sales.models.stock_position  # noqa: F401
 from sales.config import get_settings
 from sales.models import InventoryReservation, Order, OrderItem, OutboxEvent, PaymentRecord
 
@@ -358,6 +360,7 @@ def mount_catalog_prices_unavailable(
 @pytest.fixture
 def mount_catalog_availability_success(
     respx_router: respx.MockRouter,
+    session: Session,
 ) -> Callable[..., None]:
     def _mount(*, items: list[tuple[str, int]]) -> None:
         # items: list of (product_id, available_count)
@@ -371,6 +374,21 @@ def mount_catalog_availability_success(
                 },
             )
         )
+        # Mirror catalog's `available` into the Sales-internal stock
+        # counter so place_order's transactional decrement finds a row.
+        # In production these are kept aligned by a sync mechanism
+        # outside Sales; in tests we seed them together because the
+        # mocked catalog response and the Sales seed represent the same
+        # underlying fact (a product with N units).
+        from sales.models import SalesStockPosition
+
+        for pid, avail in items:
+            row = session.get(SalesStockPosition, pid)
+            if row is None:
+                session.add(SalesStockPosition(product_id=pid, available=avail))
+            else:
+                row.available = avail
+        session.commit()
 
     return _mount
 

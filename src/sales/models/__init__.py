@@ -56,8 +56,23 @@ from sales.models.payment_record import (
     load_payment_for_order,
     save_payment,
 )
+from sales.models.client_request_idempotency import (
+    ClientRequestIdempotency,
+    ClientRequestIdempotencyInvariantError,
+    load_idempotent_response,
+    store_idempotent_response,
+)
+from sales.models.stock_position import (
+    SalesStockPosition,
+    StockPositionInvariantError,
+    get_available,
+    release_stock,
+    try_reserve_stock,
+)
 
 __all__ = [
+    "ClientRequestIdempotency",
+    "ClientRequestIdempotencyInvariantError",
     "InventoryReservation",
     "InventoryReservationInvariantError",
     "InventoryReservationStateError",
@@ -74,15 +89,22 @@ __all__ = [
     "PaymentRecordStateError",
     "PaymentStatus",
     "ReservationStatus",
+    "SalesStockPosition",
+    "StockPositionInvariantError",
     "count_unpublished_events",
     "enqueue_event",
+    "get_available",
+    "load_idempotent_response",
     "load_order_by_id",
     "load_payment_by_id",
     "load_payment_for_order",
     "load_reservation_by_id",
     "load_reservations_for_order",
     "load_unpublished_events",
+    "release_stock",
     "save_order",
     "save_payment",
     "save_reservation",
+    "store_idempotent_response",
+    "try_reserve_stock",
 ]

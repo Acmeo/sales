@@ -46,9 +46,11 @@ from sales.models import (
     PaymentStatus,
     ReservationStatus,
     enqueue_event,
+    release_stock,
     save_order,
     save_payment,
     save_reservation,
+    try_reserve_stock,
 )
 from sales.pricing import CartItemInput, apply_pricing
 from sales.tax import compute_tax
@@ -180,6 +182,28 @@ def place_order(
         created_at=now,
     )
 
+    # Transactionally decrement Sales' stock counter for each item. The
+    # catalog read above is informational (it tells us the price and the
+    # ceiling) but it does not prevent oversell, because catalog and Sales
+    # are different totalities and there is no shared transaction across
+    # the boundary. The Sales-internal stock counter, in this same DB,
+    # is the one we coordinate against — a conditional UPDATE per item
+    # makes two concurrent place_orders serialise to a single winner per
+    # row. If any item runs short we roll back the items already taken
+    # in this loop, in reverse, and surface InsufficientAvailability.
+    reserved_so_far: list[OrderRequestItem] = []
+    for item in items:
+        ok = try_reserve_stock(session, product_id=item.product_id, quantity=item.quantity)
+        if not ok:
+            for taken in reversed(reserved_so_far):
+                release_stock(session, product_id=taken.product_id, quantity=taken.quantity)
+            session.commit()
+            raise InsufficientAvailability(
+                f"product {item.product_id}: requested {item.quantity}, "
+                "Sales stock counter below requested quantity"
+            )
+        reserved_so_far.append(item)
+
     # First transaction: persist PENDING state.
     # After this commit, payment-handler can take over if anything
     # breaks before or during the gateway call.
@@ -268,6 +292,13 @@ def _compensate_declined_order(
     payment.fail(decline_reason)
     for reservation in reservations:
         reservation.release()
+        # Return the previously decremented Sales-internal stock so the
+        # cancelled order does not eat into future placement capacity.
+        release_stock(
+            session,
+            product_id=reservation.product_id,
+            quantity=reservation.quantity,
+        )
     order.cancel()
     enqueue_event(
         session,

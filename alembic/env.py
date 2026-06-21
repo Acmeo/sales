@@ -4,7 +4,14 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 from sqlmodel import SQLModel
 
-from sales.models import inventory_reservation, order, outbox, payment_record  # noqa: F401
+from sales.models import (  # noqa: F401
+    client_request_idempotency,
+    inventory_reservation,
+    order,
+    outbox,
+    payment_record,
+    stock_position,
+)
 from sales.config import get_settings
 
 config = context.config
