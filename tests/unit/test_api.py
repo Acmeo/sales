@@ -408,3 +408,110 @@ def test_get_ready_returns_200_when_db_is_up(client: TestClient) -> None:
     response = client.get("/v1/ready")
     assert response.status_code == 200
     assert response.json() == {"status": "ready"}
+
+
+# --- Idempotency-Key on POST /v1/orders ---
+
+
+def _post_with_key(
+    client: TestClient, *, product_id: str, key: str, payment_method_token: str = "pm-tok"
+) -> httpx.Response:
+    return client.post(
+        "/v1/orders",
+        headers={"Authorization": "Bearer tok-api", "Idempotency-Key": key},
+        json={
+            "items": [{"product_id": product_id, "quantity": 2}],
+            "payment_method_token": payment_method_token,
+        },
+    )
+
+
+def test_post_order_without_idempotency_key_creates_two_orders_on_retry(
+    mount_happy_downstreams: Callable[..., None],
+    mount_payment_success: Callable[..., None],
+    post_order: Callable[..., httpx.Response],
+) -> None:
+    """Baseline: no Idempotency-Key means each POST is independent.
+    This is the failure mode the header exists to prevent."""
+    customer_id = str(uuid4())
+    product_id = str(uuid4())
+    mount_happy_downstreams(customer_id=customer_id, product_id=product_id, available=10)
+    mount_payment_success()
+
+    r1 = post_order(product_id=product_id)
+    r2 = post_order(product_id=product_id)
+
+    assert r1.status_code == 201
+    assert r2.status_code == 201
+    assert r1.json()["order_id"] != r2.json()["order_id"]
+
+
+def test_post_order_with_same_idempotency_key_replays_201(
+    mount_happy_downstreams: Callable[..., None],
+    mount_payment_success: Callable[..., None],
+    client: TestClient,
+    respx_router: respx.MockRouter,
+) -> None:
+    customer_id = str(uuid4())
+    product_id = str(uuid4())
+    mount_happy_downstreams(customer_id=customer_id, product_id=product_id, available=10)
+    mount_payment_success()
+
+    key = f"client-key-{uuid4()}"
+    r1 = _post_with_key(client, product_id=product_id, key=key)
+    r2 = _post_with_key(client, product_id=product_id, key=key)
+
+    assert r1.status_code == 201
+    assert r2.status_code == 201
+    # Byte-identical replay: same order_id, same body.
+    assert r1.json() == r2.json()
+
+    # The downstream gateway was called exactly once. Replay does not
+    # re-run place_order.
+    gateway_calls = [c for c in respx_router.calls if "/v1/authorizations" in str(c.request.url)]
+    assert len(gateway_calls) == 1
+
+
+def test_post_order_with_different_idempotency_keys_creates_two_orders(
+    mount_happy_downstreams: Callable[..., None],
+    mount_payment_success: Callable[..., None],
+    client: TestClient,
+) -> None:
+    customer_id = str(uuid4())
+    product_id = str(uuid4())
+    mount_happy_downstreams(customer_id=customer_id, product_id=product_id, available=10)
+    mount_payment_success()
+
+    r1 = _post_with_key(client, product_id=product_id, key=f"k1-{uuid4()}")
+    r2 = _post_with_key(client, product_id=product_id, key=f"k2-{uuid4()}")
+
+    assert r1.status_code == 201
+    assert r2.status_code == 201
+    assert r1.json()["order_id"] != r2.json()["order_id"]
+
+
+def test_post_order_idempotency_replays_4xx_responses(
+    mount_identity_success: Callable[..., None],
+    mount_catalog_prices_success: Callable[..., None],
+    mount_catalog_availability_success: Callable[..., None],
+    mount_payment_success: Callable[..., None],
+    client: TestClient,
+) -> None:
+    """4xx is terminal — the second call must replay the same 4xx, not
+    re-run the flow (which could now succeed if downstream state
+    changed)."""
+    customer_id = str(uuid4())
+    product_id = str(uuid4())
+    mount_identity_success(customer_id=customer_id, country_code="ES")
+    mount_catalog_prices_success(items=[(product_id, "Widget", "50.00", "EUR")])
+    # Stock too low → 409.
+    mount_catalog_availability_success(items=[(product_id, 1)])
+    mount_payment_success()
+
+    key = f"client-key-{uuid4()}"
+    r1 = _post_with_key(client, product_id=product_id, key=key)
+    r2 = _post_with_key(client, product_id=product_id, key=key)
+
+    assert r1.status_code == 409
+    assert r2.status_code == 409
+    assert r1.json() == r2.json()
