@@ -430,7 +430,10 @@ def test_process_pending_payments_batch_processes_all_pending(
     mount_payment_success: Callable[..., None],
     add_pending_order: Callable[..., PaymentRecord],
 ) -> None:
-    base_time = datetime.now(UTC)
+    # Timestamps in the past so each PaymentRecord is older than the
+    # handler's grace window (which exists to keep sales-api and the
+    # handler from racing on freshly-committed PENDING rows).
+    base_time = datetime.now(UTC) - timedelta(minutes=1)
     add_pending_order(created_at=base_time + timedelta(seconds=1))
     add_pending_order(created_at=base_time + timedelta(seconds=2))
     # Total now: 1 default + 2 added = 3 PENDING payments.
@@ -455,7 +458,8 @@ def test_process_pending_payments_batch_respects_batch_size(
     mount_payment_success: Callable[..., None],
     add_pending_order: Callable[..., PaymentRecord],
 ) -> None:
-    base_time = datetime.now(UTC)
+    # Past timestamps so all rows are outside the handler's grace window.
+    base_time = datetime.now(UTC) - timedelta(minutes=1)
     for i in range(4):
         add_pending_order(created_at=base_time + timedelta(seconds=i + 1))
     # 1 default + 4 added = 5 PENDING.
@@ -541,7 +545,8 @@ def test_process_pending_payments_batch_processes_in_created_at_order(
     add_pending_order: Callable[..., PaymentRecord],
     default_payment: PaymentRecord,
 ) -> None:
-    base_time = datetime.now(UTC)
+    # Past timestamps so all rows are outside the handler's grace window.
+    base_time = datetime.now(UTC) - timedelta(minutes=1)
     p_default = default_payment
     # Re-anchor the default order's created_at so we can predict the sort.
     db_default_order = session.exec(select(Order).where(Order.id == p_default.order_id)).one()
@@ -569,6 +574,41 @@ def test_process_pending_payments_batch_processes_in_created_at_order(
     process_pending_payments_batch(session)
 
     assert seen_idempotency_keys == [str(p_default.id), str(p_mid.id), str(p_newest.id)]
+
+
+def test_process_pending_payments_batch_skips_rows_inside_grace_window(
+    http_client_settings: None,
+    session: Session,
+    mount_payment_success: Callable[..., None],
+    add_pending_order: Callable[..., PaymentRecord],
+    default_payment: PaymentRecord,
+) -> None:
+    """Rows newer than the grace window are sales-api work in flight;
+    the handler must leave them alone. Without this, the handler can
+    pick up a PaymentRecord that sales-api just committed PENDING and
+    is about to call the gateway against, racing it for the next
+    transition. The Idempotency-Key prevents double charge externally;
+    this filter prevents double internal state transitions.
+    """
+    # Re-anchor the default payment to NOW so it sits inside the grace
+    # window. Then add one more row that is also fresh.
+    now = datetime.now(UTC)
+    default_payment.created_at = now
+    session.commit()
+    add_pending_order(created_at=now)
+
+    mount_payment_success()
+    results = process_pending_payments_batch(session)
+
+    # Both PENDING rows are inside the grace window; the handler must
+    # not touch them.
+    assert results == []
+
+    session.expire_all()
+    still_pending = list(
+        session.exec(select(PaymentRecord).where(PaymentRecord.status == PaymentStatus.PENDING))
+    )
+    assert len(still_pending) == 2
 
 
 def test_pending_order_from_place_order_can_be_confirmed_by_handler(
