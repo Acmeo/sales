@@ -21,6 +21,12 @@ in sales.api.schemas and in event payloads: it crosses the boundary
 toward other totalities and can version independently.
 """
 
+from sales.models.client_request_idempotency import (
+    ClientRequestIdempotency,
+    ClientRequestIdempotencyInvariantError,
+    load_idempotent_response,
+    store_idempotent_response,
+)
 from sales.models.inventory_reservation import (
     InventoryReservation,
     InventoryReservationInvariantError,
@@ -55,12 +61,6 @@ from sales.models.payment_record import (
     load_payment_by_id,
     load_payment_for_order,
     save_payment,
-)
-from sales.models.client_request_idempotency import (
-    ClientRequestIdempotency,
-    ClientRequestIdempotencyInvariantError,
-    load_idempotent_response,
-    store_idempotent_response,
 )
 from sales.models.stock_position import (
     SalesStockPosition,
