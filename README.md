@@ -60,6 +60,21 @@ profiles, security isolation for payment, asynchronous workloads) rather than
 for ontological independence. Releasing them together preserves the integrity
 of the domain model.
 
+Splitting them into four repositories would confuse the unit of *deployment*
+with the unit of *change*. A single domain change — a new invariant, a model
+field, a status transition — routinely touches several of these processes at
+once. Four repositories would fragment the shared model, force cross-repo
+coordination and version negotiation for what is one logical edit, multiply the
+CI/dependency/release surface, and obscure that Sales is one thing. Those are
+real development, maintenance, and comprehension costs paid for no ontological
+gain.
+
+The inverse is the honest test: the day one of these processes stopped sharing
+the Sales model and database and began evolving against its own contract, it
+would no longer be a part of this totality — and *that* is when it would earn
+its own repository. Until then, scaling each process independently is a
+deployment concern, not a reason to cut the code apart.
+
 ## Stack
 
 - Python 3.12
@@ -70,6 +85,17 @@ of the domain model.
 - Redis Streams (message broker, outbox boundary)
 - Pants (build system for this monorepo)
 - pytest, ruff, mypy
+
+### Why Pants
+
+Pants follows from the monorepo, not the other way round. One codebase produces
+five Docker images — the four processes plus a migrations image — from shared
+sources; Pants gives per-target builds, fine-grained caching, and a single
+dependency lockfile across all of them, so the "one totality, many processes"
+shape stays cheap to build and test as a unit. The satellites (catalog,
+identity, …) are single-image services with no such multi-target need, which is
+why they use plain `uv` instead. The tool choice is downstream of the boundary,
+not the cause of it.
 
 ## Getting started
 
